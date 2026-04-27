@@ -13,7 +13,7 @@
 当前 CSS 的优先级是：
 
 1. 先保证 Obsidian Reading Mode 和 Live Preview 都稳定。
-2. 再保证宽表滚动、选中高亮、行列 handle、拖拽目标边框不被裁剪或错位。
+2. 再保证宽表滚动、Live Preview 选中高亮、行列 handle、拖拽目标边框不被裁剪或错位。
 3. 最后才做选择器合并、规则压缩、视觉微调。
 
 如果某条规则影响下面这些区域，默认按高风险处理：
@@ -94,7 +94,7 @@
 
 - 默认 `overflow-x: hidden`，短表不能有轻微横向滑动。
 - 只有带 `is-beautiful-table-scrollable` 时才切到 `overflow-x: auto`。
-- 保留 `--beautiful-table-scroll-padding`，避免 active 高亮被 overflow 裁掉。
+- 保留 `--beautiful-table-scroll-padding`，避免 Live Preview active 高亮被 overflow 裁掉。
 - 横向滚动判断必须使用真实可视约束宽度；限制行宽时不要被更宽的 `.cm-content` 误导。
 - 如果 `.beautiful-table-scroll-container.scrollWidth > clientWidth`，即使 `table.style.width` 看起来没超过容器，也要启用滚动，避免右边框被裁掉。
 
@@ -102,7 +102,7 @@
 
 - 不要把 `overflow-x: auto` 放到默认容器上。
 - 不要把滚动职责移动回 `table`。
-- 不要删除滚动容器 padding，选中高亮可能会被切掉。
+- 不要删除滚动容器 padding，Live Preview 选中高亮可能会被切掉。
 
 ### 5. Reading Mode and Live Preview adapters
 
@@ -168,7 +168,7 @@ td[data-beautiful-horizontal-align] * {
 
 职责：
 
-- 表格状态类、紧凑模式、表头行、表头列、斑马纹、hover、active 高亮、圆角。
+- 表格状态类、紧凑模式、表头行、表头列、斑马纹、hover、Live Preview active 高亮、圆角。
 - Live Preview 行列 handle 的兼容样式。
 
 关键契约：
@@ -186,7 +186,7 @@ td[data-beautiful-horizontal-align] * {
 
 - 不要把 handle 规则和普通 th padding 合并。
 - 不要删除 “Keep Obsidian's handle cell padding split intact...” 注释。
-- active 高亮左侧依赖阅读模式下的轻微 `margin-left`，不要为了视觉对齐随手删掉。
+- Reading Mode 是 display-only，不应显示 active 高亮；active 相关视觉只应随 Live Preview 可编辑选中态出现。
 
 ### 8. Sidebar layout and column controls
 
@@ -207,7 +207,7 @@ td[data-beautiful-horizontal-align] * {
 
 - 兜底支持非标准 Obsidian scope 下的 renderer-created tables。
 - 它和上面的 scoped rules 有重复，但不是完全冗余。
-- 部分无模式差异的状态规则可以提升到第 7 层通用选择器，例如 compact、header、border edge、active shadow 和圆角。
+- 部分无模式差异的状态规则可以提升到第 7 层通用选择器，例如 compact、header、border edge、Live Preview active shadow 和圆角。
 
 维护建议：
 
@@ -268,7 +268,7 @@ npm test -- --run test/integration/live-preview-controller.integration.test.ts
 
 还需要手动看：
 
-- Reading Mode 表格选中高亮。
+- Reading Mode 点击表格后不出现选中高亮。
 - Live Preview 表格选中高亮。
 - 短表是否不能横向轻微滑动。
 - 宽表是否能完整横向滚动。
@@ -295,7 +295,7 @@ npm run build
 - 编辑模式宽表：能横向滚动，handle 不被裁剪。
 - 编辑模式拖动列 handle：紫色目标边框贴合目标列。
 - 编辑模式拖动行 handle：紫色目标边框贴合目标行。
-- 阅读模式选中表格：高亮上下左右都可见。
+- 阅读模式点击表格：不出现 active 高亮，也不进入可编辑选择态。
 - 公式列居中 / 右对齐：公式整体移动，内部对齐不乱。
 
 ## 当前测试入口
@@ -317,7 +317,7 @@ npm run build
 - CSS 分区顺序。
 - 间距 token 集中管理。
 - renderer fallback 在非 Obsidian 标准 scope 下仍保留基础表格、单元格、compact、header 契约。
-- compact、header、border edge、active shadow 和圆角已提升为第 7 层通用状态规则，同时继续覆盖 renderer fallback 表格。
+- compact、header、border edge、Live Preview active shadow 和圆角已提升为第 7 层通用状态规则，同时继续覆盖 renderer fallback 表格。
 - MathJax 对齐不污染内部节点。
 
 相关集成测试：
@@ -337,7 +337,7 @@ npm run build
 
 - Obsidian 原生紫色拖拽目标边框是否视觉贴合。
 - 行 / 列 handle 是否被真实编辑器容器裁剪。
-- Reading Mode active shadow 是否被主题或父层 overflow 裁掉。
+- Reading Mode 点击表格是否错误出现 active shadow。
 - 横向滚动条在真实 Obsidian 桌面端 / 移动端的手感。
 - MathJax CHTML 在不同主题字体下的精确宽度。
 
@@ -373,7 +373,7 @@ npm run build
 
 - 宽表出现横向滚动。
 - 能把屏幕外内容完整滑进来。
-- 选中高亮不被滚动容器裁掉。
+- Live Preview 选中高亮不被滚动容器裁掉。
 
 ### Live Preview 拖拽
 
@@ -384,12 +384,12 @@ npm run build
 - 列 handle 上方不被遮挡。
 - 行 handle 左侧不被遮挡。
 
-### 阅读模式选中
+### 阅读模式只读
 
 检查：
 
-- 选中表格时，高亮左侧可见。
-- 选中表格时，高亮上下不被裁掉。
+- 点击表格时，不出现 active 高亮。
+- 点击表格时，不打开可编辑侧栏。
 
 ### 公式表格
 

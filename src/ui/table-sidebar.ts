@@ -88,6 +88,14 @@ export class BeautifulTableStyleView extends ItemView {
 		}
 
 		this.renderHeader(selection);
+		if (!this.plugin.isSelectedTableEditable()) {
+			this.renderReadOnlyState();
+			if (shouldRestoreScroll) {
+				contentEl.scrollTop = scrollSnapshot.scrollTop;
+			}
+			return;
+		}
+
 		this.renderStyleControls(selection);
 		this.renderColumnControls(selection);
 		this.renderResetAction(selection);
@@ -157,6 +165,15 @@ export class BeautifulTableStyleView extends ItemView {
 				filePath: selection.filePath,
 				tableNumber: selection.tableIndex + 1,
 			}),
+		});
+	}
+
+	private renderReadOnlyState(): void {
+		const readOnlyEl = this.contentEl.createDiv({
+			cls: "beautiful-table-sidebar-readonly",
+		});
+		readOnlyEl.createEl("p", {
+			text: this.plugin.t("switchToLivePreviewNotice"),
 		});
 	}
 

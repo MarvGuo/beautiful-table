@@ -14,7 +14,7 @@
   - `test/integration`
   - `test/e2e`
 - 当前 Vitest 测试文件数：`24`
-- 当前 Vitest 测试总数：`209`
+- 当前 Vitest 测试总数：`226`
 - 当前 Playwright E2E 文件数：`1`
 - 当前 Playwright E2E 测试数：`4`
 - 当前主要目标：
@@ -26,6 +26,7 @@
   - 保护宽表横向滚动行为
   - 保护列宽 resolver 的紧凑表、宽内容表和相邻比例分配边界
   - 保护 Live Preview 原生列拖拽时，表头临时 DOM 污染不会破坏列身份识别
+  - 保护 Reading Mode 与 Live Preview 在行号轻微偏移时仍共享同一张表的样式身份
 
 ## 测试文件总览
 
@@ -131,6 +132,8 @@
 
 - `src/modes/reading-mode.ts`
 - `src/modes/reading-mode-utils.ts`
+- `src/ui/table-sidebar.ts`
+- `src/core/table-controller.ts`
 
 已覆盖场景：
 
@@ -139,11 +142,19 @@
 - 阅读模式切换和回切后的重绑
 - metadata 不完整时的 fallback 逻辑
 - 阅读模式批量重绑时，同样会传递 `reservedStableIds`
+- 阅读模式是 display-only：点击表格不会进入编辑选择态，也不会打开可编辑侧栏
+- 命令入口在阅读模式下会提示切换到 Live Preview，而不是打开编辑控件
+- 如果先在 Live Preview 选中表格，再切到 Reading Mode，侧栏会渲染为只读状态
+- 即使旧侧栏控件在模式切换后仍触发，controller 写入口也会 no-op，避免修改之前的 Live Preview 选中表格
+- Reading Mode 的 metadata `lineStart` 可能比 Live Preview 偏移 1 行左右；重绑时会优先寻找同文件、同表格索引、同列数、行号接近的现有 Live Preview `stableId`
+- 相邻两张同列数表格同时存在时，行号偏移匹配不能串到邻表；真实回归用例会调整第二张 Live Preview 表，并确认只有第二张 Reading Mode 表同步变化
+- 样式更新调试日志会记录 `bindings.total` / `bindings.reading` / `bindings.livePreview`，用于判断 Reading Mode 是否已经和 Live Preview 共享同一 `stableId`
 
 主要测试文件：
 
 - `test/unit/reading-mode.unit.test.ts`
 - `test/integration/reading-mode.integration.test.ts`
+- `test/integration/table-controller.integration.test.ts`
 
 ### 4. Controller / Store
 
@@ -249,12 +260,12 @@
 - 编辑模式会在 `.cm-content`、`.markdown-rendered`、`table-wrapper` 父层等候选里取最窄有效宽度，避免开启限制行宽时被更宽的 `.cm-content` 误导
 - 即使表格本体宽度未超过可视宽度，只要 Live Preview padding / margin 让 `.beautiful-table-scroll-container.scrollWidth > clientWidth`，也必须启用横向滚动，避免右边框被吃掉
 - CSS 默认 `overflow-x: hidden`，仅滚动态切到 `overflow-x: auto`
-- 滚动容器保留 2px 内边距，避免表格选中高亮被 `overflow` 裁掉
+- 滚动容器保留 2px 内边距，避免 Live Preview 表格选中高亮被 `overflow` 裁掉
 - 编辑模式下滚动容器接管上下和左侧留白，避免列 / 行 handle 被内层 `table-wrapper` 裁掉
 - Live Preview 下滚动容器包住 `table-wrapper`，不插入 `table-wrapper` 和 `table` 中间，避免原生拖拽目标边框错位
 - `styles.css` 保持按主题 token、原生表格、表格壳、滚动容器、模式适配、单元格、表格状态、侧栏、renderer fallback 分区
 - renderer fallback 保留不依赖 `.markdown-rendered` / `.cm-table-widget` 的基础样式契约
-- compact、header、border edge、active shadow 和圆角由通用状态规则覆盖 scoped 表格与 renderer fallback 表格，避免 fallback 末尾重复定义
+- compact、header、border edge、Live Preview active shadow 和圆角由通用状态规则覆盖 scoped 表格与 renderer fallback 表格，避免 fallback 末尾重复定义
 
 主要测试文件：
 
@@ -819,6 +830,13 @@ console.log("===AFTER UNDO===")
 - 最终都走 `createTableSelection`
 - 都会进入同一套 identity 解析逻辑
 
+这里与编辑模式的差异：
+
+- Reading Mode 是 display-only，只绑定展示态，不参与可编辑选中态。
+- Obsidian preview metadata 可能让 `lineStart` 比 Live Preview 偏移 1 行左右，因此 prestyle / bind 会先询问运行时绑定表：同文件、同 `tableIndex`、同 `columnCount`、小范围行号偏移内是否已有 Live Preview `stableId`。
+- 如果找到可信的已有 Live Preview `stableId`，Reading Mode 优先复用它，让 Live Preview 调整列宽后能同步到 Reading Mode。
+- 为避免真实文档里相邻同列数表格串绑，回归用例覆盖了“两张相邻 5 列表、Reading Mode 行号整体偏移、只调整第二张表”的场景。
+
 ## 流程 3：Identity 解析
 
 入口：
@@ -1069,6 +1087,7 @@ console.log("===AFTER UNDO===")
 
 推荐新增用例方向：
 
+- 已覆盖的真实回归基线：相邻同列数、不同内容、Reading Mode / Live Preview 行号偏移时，第二张表的样式同步不能串到第一张表。
 - 同内容三表连续重排
 - 同内容双表跨标题区移动
 - 剪切一个表后，在中间插入两个新表再粘回

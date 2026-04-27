@@ -73,6 +73,16 @@
 - [ ] 删除旧表再插入新表，新表不继承旧表样式。
 - [ ] 剪切 / 粘贴移动表格后，样式跟随原表。
 - [ ] 两张相同内容表格并存时，删除 / 粘回不会串绑样式。
+- [ ] 两张相邻、同列数但内容不同的表格并存时，在 Live Preview 调整第二张表列宽，切到 Reading Mode 后只有第二张表同步变化。
+- [ ] 如果打开 debug logging，调整列宽后的 `style:update-column-width` / `style:adjust-column-width` 日志里应看到 `bindings.reading >= 1`，否则可能是 Reading Mode / Live Preview 身份拆分。
+
+### 7. 阅读模式只读边界
+
+- [ ] 在 Reading Mode 点击表格，不会选中表格，也不会打开可编辑侧栏。
+- [ ] 在 Reading Mode 执行 **Open table style sidebar**，只提示切换到 Live Preview，不打开编辑控件。
+- [ ] 先在 Live Preview 选中表格并打开侧栏，再切到 Reading Mode，侧栏刷新为只读提示。
+- [ ] 切到 Reading Mode 后，即使旧侧栏控件仍残留或触发，也不会修改之前选中的 Live Preview 表格样式。
+- [ ] 切回 Live Preview 后，重新点击表格可以正常编辑、reset 和调整列宽。
 
 ## 建议记录
 
@@ -83,6 +93,7 @@
 - 表格源码片段
 - 操作步骤
 - debug logging 打开后的 `domSignatures` / `sourceSignatures` / `columnOrderChange`
+- 排查 Reading Mode 不同步时，同时记录 Live Preview 和 Reading Mode 的 `stableId`、`key`、`lineStart`、`tableIndex`、`columnCount`、`bindings`
 - 对 undo 问题，用 `console.log("===BEFORE UNDO===")` 和 `console.log("===AFTER UNDO===")` 包住一次 `Cmd+Z`，不要点击正文或切换焦点
 - 成功路径通常应看到 `bind:column-order-change`、`native-commit:source-already-matches`、`style-remap:applied`、`bind:end result:"column-order-changed"`
 - 失败前后的截图或录屏

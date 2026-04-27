@@ -269,6 +269,7 @@ describe("reading-mode table indexing", () => {
 				prestyleTableElement: vi.fn(),
 				bindTableElement: vi.fn(),
 				unbindTableElement: vi.fn(),
+				noteActiveMarkdownView: vi.fn(),
 			};
 			const rebinder = new BeautifulReadingModeRebinder(plugin, controller as never);
 
@@ -473,6 +474,73 @@ describe("reading-mode table indexing", () => {
 			);
 
 			expect(reservedSizes).toEqual([0, 1]);
+		});
+
+		it("passes existing runtime stable ids as preferred ids while rebinding", () => {
+			const owner = {} as Component;
+			const preferredIds: Array<string | undefined> = [];
+			const controller = {
+				getColumnCount: (tableEl: HTMLTableElement) =>
+					Math.max(...Array.from(tableEl.rows).map((row) => row.cells.length), 0),
+				getPreferredStableIdForRuntimeTable: (
+					_filePath: string,
+					lineStart: number,
+					tableIndex: number,
+					columnCount?: number,
+				) =>
+					lineStart === 12 && tableIndex === 1 && columnCount === 2
+						? "stable-live-preview"
+						: null,
+				createTableSelection: (
+					filePath: string,
+					tableIndex: number,
+					lineStart: number,
+					columnCount: number,
+					_tableEl: HTMLTableElement,
+					options?: {preferredStableId?: string},
+				) => {
+					preferredIds.push(options?.preferredStableId);
+					return {
+						...createSelection(filePath, tableIndex, lineStart, columnCount),
+						stableId: options?.preferredStableId ?? `stable-${tableIndex}`,
+					};
+				},
+				bindTableElement: vi.fn(),
+				unbindTableElement: vi.fn(),
+			};
+
+			document.body.innerHTML = `
+				<div id="note-a" class="markdown-rendered">
+					<table id="a1"><tr><td>A1</td><td>B1</td></tr></table>
+					<table id="a2"><tr><td>A2</td><td>B2</td></tr></table>
+				</div>
+			`;
+
+			const noteA = document.getElementById("note-a");
+			const secondTable = document.getElementById("a2");
+
+			expect(noteA).toBeInstanceOf(HTMLElement);
+			expect(secondTable).toBeInstanceOf(HTMLTableElement);
+
+			syncRenderedReadingModeTables(
+				owner,
+				controller,
+				noteA as HTMLElement,
+				"Beautiful Table.md",
+				[4, 12],
+				new Set<HTMLTableElement>(),
+			);
+
+			expect(preferredIds).toEqual([undefined, "stable-live-preview"]);
+			expect(controller.bindTableElement).toHaveBeenNthCalledWith(
+				2,
+				owner,
+				secondTable,
+				expect.objectContaining({
+					stableId: "stable-live-preview",
+					mode: "reading",
+				}),
+			);
 		});
 	});
 });

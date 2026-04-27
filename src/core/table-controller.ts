@@ -5,7 +5,7 @@ import type {
 	TableIdentityDescriptor,
 	TableIdentityResolveResult,
 } from "../identity/table-identity-types";
-import {Component, MarkdownView, TFile} from "obsidian";
+import {Component, MarkdownView, Notice, TFile} from "obsidian";
 import type {App, Editor, EditorPosition} from "obsidian";
 import {MyPluginSettings} from "../plugin/settings";
 import {
@@ -65,6 +65,7 @@ export class BeautifulTableController {
 		() => this.settings.enableDebugLogging,
 	);
 	private readonly pendingTableMathSourceNormalization = new Map<string, Promise<boolean>>();
+	private lastKnownMarkdownViewMode: string | null = null;
 
 	constructor(private readonly host: BeautifulTableControllerHost) {}
 
@@ -132,6 +133,20 @@ export class BeautifulTableController {
 		return this.bindingStore.getBinding(tableEl)?.stableId ?? null;
 	}
 
+	getPreferredStableIdForRuntimeTable(
+		filePath: string,
+		lineStart: number,
+		tableIndex: number,
+		columnCount?: number,
+	): string | null {
+		return this.bindingStore.getPreferredStableIdForRuntimeTable(
+			filePath,
+			lineStart,
+			tableIndex,
+			columnCount,
+		);
+	}
+
 	getColumnCount(tableEl: HTMLTableElement): number {
 		return getTableColumnCount(tableEl);
 	}
@@ -146,6 +161,46 @@ export class BeautifulTableController {
 
 	getSelectedTableColumnIndex(): number | null {
 		return this.selectionState.getSelectedTableColumnIndex();
+	}
+
+	noteActiveMarkdownView(view: MarkdownView | null): void {
+		this.lastKnownMarkdownViewMode = view?.getMode() ?? null;
+	}
+
+	isSelectedTableEditable(): boolean {
+		if (this.getCurrentMarkdownViewMode() === "preview") {
+			return false;
+		}
+
+		const selection = this.selectionState.getSelectedTable();
+		const tableEl = this.selectionState.getSelectedTableElement();
+		if (!selection || !tableEl?.isConnected) {
+			return false;
+		}
+
+		const binding = this.bindingStore.getBinding(tableEl);
+		return !!binding &&
+			binding.mode === "live-preview" &&
+			this.bindingStore.isBindingMatchingSelection(binding, selection);
+	}
+
+	private getCurrentMarkdownViewMode(): string | null {
+		const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
+		return activeView?.getMode() ?? this.lastKnownMarkdownViewMode;
+	}
+
+	private canEditSelectedTableStyle(stableId: string): boolean {
+		const selection = this.selectionState.getSelectedTable();
+		if (selection?.stableId !== stableId) {
+			return true;
+		}
+
+		if (this.isSelectedTableEditable()) {
+			return true;
+		}
+
+		this.refreshSidebarView();
+		return false;
 	}
 
 	shouldPreserveSelectedColumnHighlight(): boolean {
@@ -306,7 +361,9 @@ export class BeautifulTableController {
 				tableEl,
 				binding.stableId,
 			);
-		const selectionSync = this.selectionState.syncSelectedTableFromBinding(binding);
+		const selectionSync = binding.mode === "live-preview"
+			? this.selectionState.syncSelectedTableFromBinding(binding)
+			: {matchesCurrentBinding: false, hasChanged: false};
 		const debugBindEnd = (result: string): void => {
 			if (
 				result === "complete" &&
@@ -412,7 +469,7 @@ export class BeautifulTableController {
 
 	selectTableByElement(tableEl: HTMLTableElement): void {
 		const binding = this.bindingStore.getBinding(tableEl);
-		if (binding) {
+		if (binding && binding.mode === "live-preview") {
 			void this.selectTable(binding);
 		}
 	}
@@ -425,6 +482,10 @@ export class BeautifulTableController {
 			selection,
 			this.selectionState.getSelectedTableElement(),
 		);
+		if (nextElement && this.bindingStore.getBinding(nextElement)?.mode === "live-preview") {
+			this.lastKnownMarkdownViewMode = "source";
+		}
+
 		const {selectionChanged} = this.selectionState.select(selection, nextElement);
 
 		if (selectionChanged) {
@@ -452,8 +513,13 @@ export class BeautifulTableController {
 		stableId: string,
 		patch: Partial<TableStyleData>,
 	): Promise<void> {
+		if (!this.canEditSelectedTableStyle(stableId)) {
+			return;
+		}
+
 		this.styleStore.updateTableStyleState(stableId, patch);
 		await this.saveSettings();
+		this.debugStyleRefresh("style:update", stableId);
 		this.refreshTablesForStableId(stableId);
 		this.refreshSidebarView();
 	}
@@ -463,8 +529,16 @@ export class BeautifulTableController {
 		columnIndex: number,
 		width: string,
 	): Promise<void> {
+		if (!this.canEditSelectedTableStyle(stableId)) {
+			return;
+		}
+
 		this.styleStore.updateColumnWidthState(stableId, columnIndex, width);
 		await this.saveSettings();
+		this.debugStyleRefresh("style:update-column-width", stableId, {
+			columnIndex,
+			width: this.styleStore.getResolvedStyle(stableId).columnWidths[columnIndex] ?? "",
+		});
 		this.refreshTablesForStableId(stableId);
 		this.refreshSidebarView();
 	}
@@ -474,8 +548,17 @@ export class BeautifulTableController {
 		columnIndex: number,
 		direction: "increase" | "decrease",
 	): Promise<void> {
+		if (!this.canEditSelectedTableStyle(stableId)) {
+			return;
+		}
+
 		this.styleStore.adjustColumnWidthState(stableId, columnIndex, direction);
 		await this.saveSettings();
+		this.debugStyleRefresh("style:adjust-column-width", stableId, {
+			columnIndex,
+			direction,
+			width: this.styleStore.getResolvedStyle(stableId).columnWidths[columnIndex] ?? "",
+		});
 		this.refreshTablesForStableId(stableId);
 		this.refreshSidebarView();
 	}
@@ -519,18 +602,31 @@ export class BeautifulTableController {
 		columnIndex: number,
 		option: TableAlignmentOption | null,
 	): Promise<void> {
+		if (!this.canEditSelectedTableStyle(stableId)) {
+			return;
+		}
+
 		this.styleStore.updateColumnAlignmentState(stableId, columnIndex, option);
 		await this.saveSettings();
+		this.debugStyleRefresh("style:update-column-alignment", stableId, {
+			columnIndex,
+			option,
+		});
 		this.refreshTablesForStableId(stableId);
 		this.refreshSidebarView();
 	}
 
 	async resetTableStyle(stableId: string): Promise<void> {
+		if (!this.canEditSelectedTableStyle(stableId)) {
+			return;
+		}
+
 		this.styleStore.resetTableStyleState(
 			stableId,
 			this.bindingStore.getMeasuredColumnWidths(stableId),
 		);
 		await this.saveSettings();
+		this.debugStyleRefresh("style:reset", stableId);
 		this.refreshTablesForStableId(stableId);
 		this.refreshSidebarView();
 	}
@@ -540,6 +636,10 @@ export class BeautifulTableController {
 		fromIndex: number,
 		toIndex: number,
 	): Promise<boolean> {
+		if (!this.canEditSelectedTableStyle(selection.stableId)) {
+			return false;
+		}
+
 		if (fromIndex === toIndex) {
 			return false;
 		}
@@ -694,6 +794,18 @@ export class BeautifulTableController {
 		await this.app.workspace.revealLeaf(leaf);
 	}
 
+	async openEditableTableStyleSidebar(
+		options: {focus?: boolean} = {},
+	): Promise<void> {
+		const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
+		if (activeView?.getMode() === "preview") {
+			new Notice(this.t("switchToLivePreviewNotice"));
+			return;
+		}
+
+		await this.openTableStyleSidebar(options);
+	}
+
 	refreshSidebarView(): void {
 		const leaf = this.app.workspace.getLeavesOfType(BEAUTIFUL_TABLE_STYLE_VIEW_TYPE)[0];
 		if (leaf?.view instanceof BeautifulTableStyleView) {
@@ -713,8 +825,24 @@ export class BeautifulTableController {
 		applyTableStyle(
 			tableEl,
 			this.styleStore.getResolvedStyle(stableId),
-			this.selectionState.getSelectedTable()?.stableId === stableId,
+			this.isTableElementActive(tableEl, stableId),
 		);
+	}
+
+	private isTableElementActive(tableEl: HTMLTableElement, stableId: string): boolean {
+		const selection = this.selectionState.getSelectedTable();
+		if (selection?.stableId !== stableId) {
+			return false;
+		}
+
+		if (this.selectionState.getSelectedTableElement() !== tableEl) {
+			return false;
+		}
+
+		const binding = this.bindingStore.getBinding(tableEl);
+		return !!binding &&
+			binding.mode === "live-preview" &&
+			this.isSelectedTableEditable();
 	}
 
 	private refreshTablesForStableId(stableId: string): void {
@@ -729,6 +857,9 @@ export class BeautifulTableController {
 	): void {
 		const currentBinding = this.bindingStore.getBinding(tableEl);
 		if (!currentBinding) {
+			return;
+		}
+		if (currentBinding.mode !== "live-preview") {
 			return;
 		}
 
@@ -818,7 +949,12 @@ export class BeautifulTableController {
 			this.selectionState.getSelectedTableElement(),
 		);
 		if (nextElement) {
+			const previousElement = this.selectionState.getSelectedTableElement();
 			this.selectionState.setSelectedTableElement(nextElement);
+			if (previousElement !== nextElement) {
+				this.refreshAllTables();
+				this.refreshSidebarView();
+			}
 			return;
 		}
 
@@ -1386,6 +1522,23 @@ export class BeautifulTableController {
 			sourceSignatures: this.previewSignatures(
 				this.getSourceColumnSignaturesForBinding(binding),
 			),
+			...extra,
+		});
+	}
+
+	private debugStyleRefresh(
+		event: string,
+		stableId: string,
+		extra: Record<string, unknown> = {},
+	): void {
+		if (!this.debugLogger.enabled) {
+			return;
+		}
+
+		this.debugLogger.log(event, {
+			stableId,
+			bindings: this.bindingStore.getBindingRefreshStats(stableId),
+			savedWidths: this.styleStore.getResolvedStyle(stableId).columnWidths,
 			...extra,
 		});
 	}

@@ -105,6 +105,43 @@ describe("table binding store", () => {
 	});
 
 	describe("selection matching", () => {
+		it("finds an existing stable id for the same runtime table", () => {
+			const store = new BeautifulTableBindingStore();
+			const table = document.createElement("table");
+			document.body.append(table);
+			const owner = {
+				register: vi.fn(),
+				registerDomEvent: vi.fn(),
+			};
+			const key = buildPrimaryTableKey("Beautiful Table.md", 8, 1);
+
+			store.bindTableElement(
+				owner as never,
+				table,
+				{
+					stableId: "stable-live-preview",
+					key,
+					filePath: "Beautiful Table.md",
+					tableIndex: 1,
+					lineStart: 8,
+					columnCount: 2,
+					element: table,
+					mode: "live-preview",
+				},
+				vi.fn(),
+			);
+
+			expect(
+				store.getPreferredStableIdForRuntimeTable("Beautiful Table.md", 8, 1),
+			).toBe("stable-live-preview");
+			expect(
+				store.getPreferredStableIdForRuntimeTable("Beautiful Table.md", 9, 1, 2),
+			).toBe("stable-live-preview");
+			expect(
+				store.getPreferredStableIdForRuntimeTable("Beautiful Table.md", 9, 1, 3),
+			).toBeNull();
+		});
+
 		it("keeps matching the same table when only the index changes", () => {
 			const store = new BeautifulTableBindingStore();
 			const table = document.createElement("table");

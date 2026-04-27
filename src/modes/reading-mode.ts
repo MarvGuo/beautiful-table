@@ -147,6 +147,7 @@ export class BeautifulReadingModeRebinder {
 
 	private refreshActiveView(): void {
 		const view = this.plugin.app.workspace.getActiveViewOfType(MarkdownView);
+		this.controller.noteActiveMarkdownView(view);
 		const viewMode = view?.getMode() ?? null;
 		const filePath = view?.file instanceof TFile ? view.file.path : null;
 		const renderedRoot = view ? getActiveReadingModeRoot(view) : null;

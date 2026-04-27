@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {describe, expect, it, vi, beforeAll, beforeEach, afterEach} from "vitest";
-import {MarkdownView, TFile, type Component} from "obsidian";
+import {MarkdownView, Notice, TFile, WorkspaceLeaf, type Component} from "obsidian";
 import {BeautifulTableController} from "../../src/core/table-controller";
 import {
 	buildLegacyTableKey,
@@ -9,6 +9,8 @@ import {
 	DEFAULT_TABLE_STYLE,
 	UNKNOWN_TABLE_LINE_START,
 } from "../../src/styles/table-style";
+import {BeautifulTableStyleView} from "../../src/ui/table-sidebar";
+import {syncRenderedReadingModeTables} from "../../src/modes/reading-mode-utils";
 
 function installObsidianDomHelpers(): void {
 	const elementPrototype = Element.prototype as Element & {
@@ -17,6 +19,8 @@ function installObsidianDomHelpers(): void {
 		toggleClass?: (className: string, force?: boolean) => void;
 		empty?: () => void;
 		createEl?: (tagName: string, options?: {cls?: string; text?: string}) => HTMLElement;
+		createDiv?: (options?: {cls?: string; text?: string}) => HTMLDivElement;
+		createSpan?: (options?: {cls?: string; text?: string}) => HTMLSpanElement;
 	};
 
 	elementPrototype.addClass ??= function (...classNames: string[]): void {
@@ -52,12 +56,50 @@ function installObsidianDomHelpers(): void {
 		this.append(element);
 		return element;
 	};
+
+	elementPrototype.createDiv ??= function (
+		options?: {cls?: string; text?: string},
+	): HTMLDivElement {
+		return this.createEl?.("div", options) as HTMLDivElement;
+	};
+
+	elementPrototype.createSpan ??= function (
+		options?: {cls?: string; text?: string},
+	): HTMLSpanElement {
+		return this.createEl?.("span", options) as HTMLSpanElement;
+	};
 }
 
 function createOwner() {
 	return {
 		register: () => undefined,
 		registerDomEvent: () => undefined,
+	} as unknown as Component;
+}
+
+function createDomEventOwner() {
+	const cleanupCallbacks: Array<() => void> = [];
+
+	return {
+		register: (callback: () => void) => {
+			cleanupCallbacks.push(callback);
+		},
+		registerDomEvent: (
+			element: HTMLElement,
+			eventName: string,
+			callback: EventListenerOrEventListenerObject,
+			options?: AddEventListenerOptions,
+		) => {
+			element.addEventListener(eventName, callback, options);
+			cleanupCallbacks.push(() =>
+				element.removeEventListener(eventName, callback, options),
+			);
+		},
+		unload: () => {
+			for (const cleanup of cleanupCallbacks.splice(0)) {
+				cleanup();
+			}
+		},
 	} as unknown as Component;
 }
 
@@ -480,6 +522,7 @@ beforeAll(() => {
 
 beforeEach(() => {
 	document.body.innerHTML = "";
+	Notice.notices = [];
 	vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
 		callback(0);
 		return 1;
@@ -547,6 +590,214 @@ describe("table controller integration", () => {
 			).toBe(2);
 			expect(controller.settings.tableStyles[selection.key]).toBeUndefined();
 			expect(saveData).toHaveBeenCalledTimes(1);
+		});
+
+		it("keeps reading mode tables display-only when clicked", async () => {
+			const revealLeaf = vi.fn(async () => undefined);
+			const setViewState = vi.fn(async () => undefined);
+			const {controller} = createController([]);
+			const workspace = (controller as unknown as {
+				app: {
+					workspace: {
+						getLeavesOfType: () => never[];
+						getRightLeaf: () => {setViewState: typeof setViewState};
+						revealLeaf: typeof revealLeaf;
+					};
+				};
+			}).app.workspace;
+			workspace.getLeavesOfType = () => [];
+			workspace.getRightLeaf = () => ({setViewState});
+			workspace.revealLeaf = revealLeaf;
+			await controller.loadSettings();
+
+			const table = createTable(2);
+			document.body.append(table);
+			const selection = controller.createTableSelection(
+				"Beautiful Table.md",
+				0,
+				4,
+				2,
+				table,
+			);
+
+			controller.bindTableElement(createDomEventOwner(), table, {
+				...selection,
+				element: table,
+				mode: "reading",
+			});
+			table.dispatchEvent(new MouseEvent("click", {bubbles: true, button: 0}));
+
+			expect(table.dataset.beautifulStyled).toBe("true");
+			expect(controller.getSelectedTable()).toBeNull();
+			expect(setViewState).not.toHaveBeenCalled();
+			expect(revealLeaf).not.toHaveBeenCalled();
+		});
+
+		it("does not open the editable sidebar command from reading mode", async () => {
+			const revealLeaf = vi.fn(async () => undefined);
+			const setViewState = vi.fn(async () => undefined);
+			const activeView = new MarkdownView();
+			vi.spyOn(activeView, "getMode").mockReturnValue("preview");
+			const controller = new BeautifulTableController(
+				createMathControllerHost({
+					workspace: {
+						getActiveViewOfType: () => activeView,
+						getLeavesOfType: () => [],
+						getRightLeaf: () => ({setViewState}),
+						revealLeaf,
+					},
+				}) as never,
+			);
+			await controller.loadSettings();
+
+			await controller.openEditableTableStyleSidebar();
+
+			expect(setViewState).not.toHaveBeenCalled();
+			expect(revealLeaf).not.toHaveBeenCalled();
+			expect(Notice.notices).toEqual([
+				"切换到实时预览后再编辑表格样式。",
+			]);
+		});
+
+		it("opens the editable sidebar command from live preview", async () => {
+			const revealLeaf = vi.fn(async () => undefined);
+			const setViewState = vi.fn(async () => undefined);
+			const activeView = new MarkdownView();
+			vi.spyOn(activeView, "getMode").mockReturnValue("source");
+			const controller = new BeautifulTableController(
+				createMathControllerHost({
+					workspace: {
+						getActiveViewOfType: () => activeView,
+						getLeavesOfType: () => [],
+						getRightLeaf: () => ({setViewState}),
+						revealLeaf,
+					},
+				}) as never,
+			);
+			await controller.loadSettings();
+
+			await controller.openEditableTableStyleSidebar();
+
+			expect(setViewState).toHaveBeenCalledTimes(1);
+			expect(revealLeaf).toHaveBeenCalledTimes(1);
+			expect(Notice.notices).toEqual([]);
+		});
+
+		it("renders stale reading mode sidebar selections as read-only", async () => {
+			const {controller} = createController([]);
+			await controller.loadSettings();
+
+			const table = createTable(2);
+			document.body.append(table);
+			const selection = controller.createTableSelection(
+				"Beautiful Table.md",
+				0,
+				4,
+				2,
+				table,
+			);
+
+			controller.bindTableElement(createDomEventOwner(), table, {
+				...selection,
+				element: table,
+				mode: "reading",
+			});
+			await controller.selectTable(selection, {focusSidebar: false});
+
+			const view = new BeautifulTableStyleView(new WorkspaceLeaf(), controller);
+			view.render();
+
+			expect(view.contentEl.textContent).toContain(
+				"切换到实时预览后再编辑表格样式。",
+			);
+			expect(
+				view.contentEl.querySelector(".beautiful-table-sidebar-column-setting"),
+			).toBeNull();
+			expect(view.contentEl.querySelector("input")).toBeNull();
+			expect(view.contentEl.querySelector("button")).toBeNull();
+		});
+
+		it("renders stale live preview selections as read-only after switching to reading mode", async () => {
+			const activeView = new MarkdownView();
+			const getMode = vi.spyOn(activeView, "getMode").mockReturnValue("source");
+			const controller = new BeautifulTableController(
+				createMathControllerHost({
+					workspace: {
+						getActiveViewOfType: () => activeView,
+					},
+				}) as never,
+			);
+			await controller.loadSettings();
+
+			const table = createTable(2);
+			document.body.append(table);
+			const selection = controller.createTableSelection(
+				"Beautiful Table.md",
+				0,
+				4,
+				2,
+				table,
+			);
+
+			controller.bindTableElement(createDomEventOwner(), table, {
+				...selection,
+				element: table,
+				mode: "live-preview",
+			});
+			await controller.selectTable(selection, {focusSidebar: false});
+
+			getMode.mockReturnValue("preview");
+			const view = new BeautifulTableStyleView(new WorkspaceLeaf(), controller);
+			view.render();
+
+			expect(view.contentEl.textContent).toContain(
+				"切换到实时预览后再编辑表格样式。",
+			);
+			expect(view.contentEl.querySelector("input")).toBeNull();
+			expect(view.contentEl.querySelector("button")).toBeNull();
+		});
+
+		it("ignores stale sidebar edits after switching to reading mode", async () => {
+			const activeView = new MarkdownView();
+			const getMode = vi.spyOn(activeView, "getMode").mockReturnValue("source");
+			const {controller, saveData} = createController([]);
+			const workspace = (controller as unknown as {
+				app: {
+					workspace: {
+						getActiveViewOfType: () => MarkdownView | null;
+					};
+				};
+			}).app.workspace;
+			workspace.getActiveViewOfType = () => activeView;
+			await controller.loadSettings();
+
+			const table = createTable(2);
+			document.body.append(table);
+			const selection = controller.createTableSelection(
+				"Beautiful Table.md",
+				0,
+				4,
+				2,
+				table,
+			);
+
+			controller.bindTableElement(createDomEventOwner(), table, {
+				...selection,
+				element: table,
+				mode: "live-preview",
+			});
+			await controller.selectTable(selection, {focusSidebar: false});
+			saveData.mockClear();
+
+			getMode.mockReturnValue("preview");
+			controller.noteActiveMarkdownView(activeView);
+			workspace.getActiveViewOfType = () => null;
+			await controller.updateColumnWidth(selection.stableId, 0, "320");
+
+			expect(controller.getResolvedStyle(selection.stableId).columnWidths[0]).not.toBe(
+				"320px",
+			);
+			expect(saveData).not.toHaveBeenCalled();
 		});
 	});
 
@@ -826,7 +1077,7 @@ describe("table controller integration", () => {
 	});
 
 	describe("selection handoff", () => {
-		it("keeps the selection anchored when another view still binds the same table", async () => {
+		it("highlights only the selected live preview element when another view binds the same table", async () => {
 			const key = buildPrimaryTableKey("Beautiful Table.md", 4, 0);
 			const {controller} = createController([key]);
 			await controller.loadSettings();
@@ -846,7 +1097,7 @@ describe("table controller integration", () => {
 				tableIndex: 0,
 				lineStart: 4,
 				columnCount: 2,
-				mode: "reading" as const,
+				mode: "live-preview" as const,
 			};
 
 			controller.bindTableElement(createOwner(), firstTable, {
@@ -866,7 +1117,7 @@ describe("table controller integration", () => {
 			);
 
 			expect(firstTable.classList.contains("is-beautiful-table-active")).toBe(true);
-			expect(secondTable.classList.contains("is-beautiful-table-active")).toBe(true);
+			expect(secondTable.classList.contains("is-beautiful-table-active")).toBe(false);
 
 			controller.unbindTableElement(firstTable);
 
@@ -883,6 +1134,338 @@ describe("table controller integration", () => {
 			).toBe(secondTable);
 			expect(firstTable.classList.contains("is-beautiful-table-active")).toBe(false);
 			expect(secondTable.classList.contains("is-beautiful-table-active")).toBe(true);
+		});
+
+		it("does not highlight reading mode tables that share the selected live preview stable id", async () => {
+			const key = buildPrimaryTableKey("Beautiful Table.md", 4, 0);
+			const {controller} = createController([key]);
+			await controller.loadSettings();
+
+			const livePreviewTable = createTable(2);
+			const readingTable = createTable(2);
+			document.body.append(livePreviewTable, readingTable);
+
+			const selection = {
+				stableId: key,
+				key,
+				filePath: "Beautiful Table.md",
+				tableIndex: 0,
+				lineStart: 4,
+				columnCount: 2,
+			};
+
+			controller.bindTableElement(createOwner(), livePreviewTable, {
+				...selection,
+				element: livePreviewTable,
+				mode: "live-preview",
+			});
+			await controller.selectTable(selection, {focusSidebar: false});
+
+			controller.bindTableElement(createOwner(), readingTable, {
+				...selection,
+				element: readingTable,
+				mode: "reading",
+			});
+			controller.refreshAllTables();
+
+			expect(livePreviewTable.classList.contains("is-beautiful-table-active")).toBe(true);
+			expect(readingTable.classList.contains("is-beautiful-table-active")).toBe(false);
+		});
+
+		it("keeps reading mode styles synced when editing the selected live preview table", async () => {
+			const key = buildPrimaryTableKey("Beautiful Table.md", 4, 0);
+			const {controller} = createController([key]);
+			await controller.loadSettings();
+
+			const livePreviewTable = createTable(2);
+			const readingTable = createTable(2);
+			document.body.append(livePreviewTable, readingTable);
+
+			const selection = {
+				stableId: key,
+				key,
+				filePath: "Beautiful Table.md",
+				tableIndex: 0,
+				lineStart: 4,
+				columnCount: 2,
+			};
+
+			controller.bindTableElement(createOwner(), livePreviewTable, {
+				...selection,
+				element: livePreviewTable,
+				mode: "live-preview",
+			});
+			controller.bindTableElement(createOwner(), readingTable, {
+				...selection,
+				element: readingTable,
+				mode: "reading",
+			});
+			await controller.selectTable(selection, {focusSidebar: false});
+
+			await controller.updateColumnWidth(selection.stableId, 0, "320");
+
+			expect(controller.getResolvedStyle(selection.stableId).columnWidths[0]).toBe(
+				"320px",
+			);
+			expect(
+				livePreviewTable.querySelector("col")?.style.width,
+			).toBe("320px");
+			expect(
+				readingTable.querySelector("col")?.style.width,
+			).toBe("320px");
+			expect(readingTable.classList.contains("is-beautiful-table-active")).toBe(false);
+		});
+
+		it("allows a newly selected live preview table to update reading mode after leaving preview mode", async () => {
+			const activeView = new MarkdownView();
+			vi.spyOn(activeView, "getMode").mockReturnValue("preview");
+			const key = buildPrimaryTableKey("Beautiful Table.md", 4, 0);
+			const {controller, saveData} = createController([key]);
+			const workspace = (controller as unknown as {
+				app: {
+					workspace: {
+						getActiveViewOfType: () => MarkdownView | null;
+					};
+				};
+			}).app.workspace;
+			workspace.getActiveViewOfType = () => activeView;
+			await controller.loadSettings();
+			controller.noteActiveMarkdownView(activeView);
+			workspace.getActiveViewOfType = () => null;
+
+			const livePreviewTable = createTable(2);
+			const readingTable = createTable(2);
+			document.body.append(livePreviewTable, readingTable);
+
+			const selection = {
+				stableId: key,
+				key,
+				filePath: "Beautiful Table.md",
+				tableIndex: 0,
+				lineStart: 4,
+				columnCount: 2,
+			};
+
+			controller.bindTableElement(createOwner(), livePreviewTable, {
+				...selection,
+				element: livePreviewTable,
+				mode: "live-preview",
+			});
+			controller.bindTableElement(createOwner(), readingTable, {
+				...selection,
+				element: readingTable,
+				mode: "reading",
+			});
+			await controller.selectTable(selection, {focusSidebar: false});
+			saveData.mockClear();
+
+			await controller.updateColumnWidth(selection.stableId, 0, "360");
+
+			expect(saveData).toHaveBeenCalledTimes(1);
+			expect(
+				livePreviewTable.querySelector("col")?.style.width,
+			).toBe("360px");
+			expect(
+				readingTable.querySelector("col")?.style.width,
+			).toBe("360px");
+			expect(readingTable.classList.contains("is-beautiful-table-active")).toBe(false);
+		});
+
+		it("logs how many mode bindings receive a column width update", async () => {
+			const consoleDebug = vi.spyOn(console, "debug").mockImplementation(() => undefined);
+			const key = buildPrimaryTableKey("Beautiful Table.md", 4, 0);
+			const {controller} = createController([key]);
+			await controller.loadSettings();
+			controller.settings.enableDebugLogging = true;
+
+			const livePreviewTable = createTable(2);
+			const readingTable = createTable(2);
+			document.body.append(livePreviewTable, readingTable);
+
+			const selection = {
+				stableId: key,
+				key,
+				filePath: "Beautiful Table.md",
+				tableIndex: 0,
+				lineStart: 4,
+				columnCount: 2,
+			};
+
+			controller.bindTableElement(createOwner(), livePreviewTable, {
+				...selection,
+				element: livePreviewTable,
+				mode: "live-preview",
+			});
+			controller.bindTableElement(createOwner(), readingTable, {
+				...selection,
+				element: readingTable,
+				mode: "reading",
+			});
+			await controller.selectTable(selection, {focusSidebar: false});
+
+			await controller.updateColumnWidth(selection.stableId, 0, "340");
+
+			const debugEvents = consoleDebug.mock.calls
+				.map(([message]) => {
+					if (typeof message !== "string" || !message.includes("style:update-column-width")) {
+						return null;
+					}
+
+					return JSON.parse(message.replace("[Beautiful Table Debug] ", "")) as {
+						event: string;
+						bindings: {total: number; reading: number; livePreview: number};
+					};
+				})
+				.filter((entry): entry is {
+					event: string;
+					bindings: {total: number; reading: number; livePreview: number};
+				} => entry !== null);
+
+			expect(debugEvents).toEqual([
+				expect.objectContaining({
+					event: "style:update-column-width",
+					bindings: {
+						total: 2,
+						reading: 1,
+						livePreview: 1,
+					},
+				}),
+			]);
+		});
+
+		it("syncs reading mode widths when its metadata line is offset from live preview", async () => {
+			const livePreviewKey = buildPrimaryTableKey("Beautiful Table Demo.md", 3, 0);
+			const readingKey = buildPrimaryTableKey("Beautiful Table Demo.md", 2, 0);
+			const {controller} = createController([livePreviewKey]);
+			await controller.loadSettings();
+
+			const livePreviewTable = createTable(5);
+			const readingTable = createTable(5);
+			document.body.append(livePreviewTable, readingTable);
+			const livePreviewSelection = {
+				stableId: "stable-live-preview",
+				key: livePreviewKey,
+				filePath: "Beautiful Table Demo.md",
+				tableIndex: 0,
+				lineStart: 3,
+				columnCount: 5,
+			};
+
+			controller.bindTableElement(createOwner(), livePreviewTable, {
+				...livePreviewSelection,
+				element: livePreviewTable,
+				mode: "live-preview",
+			});
+			const preferredStableId = controller.getPreferredStableIdForRuntimeTable(
+				"Beautiful Table Demo.md",
+				2,
+				0,
+				5,
+			);
+			expect(preferredStableId).toBe("stable-live-preview");
+
+			controller.bindTableElement(createOwner(), readingTable, {
+				stableId: preferredStableId ?? "stable-reading",
+				key: readingKey,
+				filePath: "Beautiful Table Demo.md",
+				tableIndex: 0,
+				lineStart: 2,
+				columnCount: 5,
+				element: readingTable,
+				mode: "reading",
+			});
+			await controller.selectTable(livePreviewSelection, {focusSidebar: false});
+
+			await controller.updateColumnWidth("stable-live-preview", 2, "285");
+
+			expect(
+				livePreviewTable.querySelectorAll("col")[2]?.style.width,
+			).toBe("285px");
+			expect(
+				readingTable.querySelectorAll("col")[2]?.style.width,
+			).toBe("285px");
+			expect(readingTable.classList.contains("is-beautiful-table-active")).toBe(false);
+		});
+
+		it("keeps adjacent same-width reading tables mapped to their matching live preview table", async () => {
+			const {controller} = createController([]);
+			await controller.loadSettings();
+
+			const firstLivePreviewTable = createTableFromColumns(
+				["Name", "Age", "Join Date", "Notes", "Department"],
+				["Michael", "32", "2022-08-20", "Senior engineer", "R&D"],
+			);
+			const secondLivePreviewTable = createTableFromColumns(
+				["Sample ID", "浓度", "RNA 加样量", "无酶水", "总体积"],
+				["0H-1", "156.6", "6.4", "7.6", "20.0"],
+			);
+			document.body.append(firstLivePreviewTable, secondLivePreviewTable);
+
+			const firstLiveSelection = controller.createTableSelection(
+				"Beautiful Table Demo.md",
+				0,
+				3,
+				5,
+				firstLivePreviewTable,
+			);
+			const secondLiveSelection = controller.createTableSelection(
+				"Beautiful Table Demo.md",
+				1,
+				10,
+				5,
+				secondLivePreviewTable,
+			);
+			controller.bindTableElement(createOwner(), firstLivePreviewTable, {
+				...firstLiveSelection,
+				element: firstLivePreviewTable,
+				mode: "live-preview",
+			});
+			controller.bindTableElement(createOwner(), secondLivePreviewTable, {
+				...secondLiveSelection,
+				element: secondLivePreviewTable,
+				mode: "live-preview",
+			});
+
+			const readingRoot = document.createElement("div");
+			readingRoot.className = "markdown-rendered";
+			const firstReadingTable = createTableFromColumns(
+				["Name", "Age", "Join Date", "Notes", "Department"],
+				["Michael", "32", "2022-08-20", "Senior engineer", "R&D"],
+			);
+			const secondReadingTable = createTableFromColumns(
+				["Sample ID", "浓度", "RNA 加样量", "无酶水", "总体积"],
+				["0H-1", "156.6", "6.4", "7.6", "20.0"],
+			);
+			readingRoot.append(firstReadingTable, secondReadingTable);
+			document.body.append(readingRoot);
+
+			syncRenderedReadingModeTables(
+				createOwner(),
+				controller,
+				readingRoot,
+				"Beautiful Table Demo.md",
+				[2, 9],
+				new Set<HTMLTableElement>(),
+			);
+
+			expect(controller.getBoundTableStableId(firstReadingTable)).toBe(
+				firstLiveSelection.stableId,
+			);
+			expect(controller.getBoundTableStableId(secondReadingTable)).toBe(
+				secondLiveSelection.stableId,
+			);
+
+			await controller.selectTable(secondLiveSelection, {focusSidebar: false});
+			await controller.updateColumnWidth(secondLiveSelection.stableId, 2, "360");
+
+			expect(
+				secondReadingTable.querySelectorAll("col")[2]?.style.width,
+			).toBe("360px");
+			expect(
+				firstReadingTable.querySelectorAll("col")[2]?.style.width,
+			).not.toBe("360px");
+			expect(firstReadingTable.classList.contains("is-beautiful-table-active")).toBe(false);
+			expect(secondReadingTable.classList.contains("is-beautiful-table-active")).toBe(false);
 		});
 	});
 

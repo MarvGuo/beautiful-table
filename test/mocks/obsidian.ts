@@ -56,6 +56,14 @@ export class MarkdownRenderChild extends Component {
 	}
 }
 
+export class Notice {
+	static notices: string[] = [];
+
+	constructor(public readonly message: string) {
+		Notice.notices.push(message);
+	}
+}
+
 export class Plugin extends Component {
 	app: App;
 
@@ -102,14 +110,31 @@ export class Setting {
 	settingEl = document.createElement("div");
 	nameEl = document.createElement("div");
 	descEl = document.createElement("div");
+	controlEl = document.createElement("div");
 
 	constructor(public readonly containerEl: HTMLElement) {
+		this.settingEl.className = "setting-item";
+		this.nameEl.className = "setting-item-name";
+		this.descEl.className = "setting-item-description";
+		this.controlEl.className = "setting-item-control";
+		this.settingEl.append(this.nameEl, this.descEl, this.controlEl);
 		containerEl.append(this.settingEl);
 	}
 
-	setName(): this { return this; }
-	setDesc(): this { return this; }
-	setClass(): this { return this; }
+	setName(name: string): this {
+		this.nameEl.textContent = name;
+		return this;
+	}
+
+	setDesc(desc: string): this {
+		this.descEl.textContent = desc;
+		return this;
+	}
+
+	setClass(className: string): this {
+		this.settingEl.classList.add(className);
+		return this;
+	}
 
 	addToggle(
 		callback: (toggle: {
@@ -172,8 +197,10 @@ export class Setting {
 			};
 		}) => void,
 	): this {
+		const inputEl = document.createElement("input");
+		this.controlEl.append(inputEl);
 		callback({
-			inputEl: document.createElement("input"),
+			inputEl,
 			setPlaceholder: () => ({
 				setValue: () => ({
 					onChange: () => undefined,

@@ -8,8 +8,8 @@ Beautiful Table is an Obsidian plugin for making Markdown tables easier to style
 
 ## Highlights
 
-- Edit table styles from a dedicated right sidebar
-- Works in Reading Mode and Live Preview
+- Edit table styles from a dedicated right sidebar in Live Preview
+- Display styled tables in Reading Mode without editing controls
 - Set column widths with pixel values only
 - Auto-calculate best-fit widths from table content
 - Quickly increase or decrease column width in 10px steps
@@ -33,12 +33,14 @@ Most style changes are stored in plugin data only. Column reordering is the exce
 ## Basic Usage
 
 1. Open a note containing a Markdown table.
-2. Switch to Reading Mode or Live Preview.
+2. Switch to Live Preview.
 3. Click any table.
 4. The **Table Style** sidebar opens on the right.
 5. Adjust column widths, alignment, header row behavior, zebra striping, compact spacing, and corner radius.
 
 You can also open the sidebar from the command palette with **Open table style sidebar**.
+
+Reading Mode is display-only. Styled tables still render there, but clicking a table will not select it for editing. If a table was selected in Live Preview and you then switch to Reading Mode, the sidebar switches to a read-only state and stale controls are blocked from changing the previous Live Preview table.
 
 ## Column Widths
 

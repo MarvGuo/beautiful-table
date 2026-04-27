@@ -13,9 +13,11 @@ import {
 	getTableHeaderText,
 	TableBinding,
 	TableSelection,
+	UNKNOWN_TABLE_LINE_START,
 } from "../styles/table-style";
 
 const COLUMN_LABEL_FALLBACK_WINDOW_MS = 800;
+const PREFERRED_RUNTIME_LINE_TOLERANCE = 3;
 
 export interface ColumnOrderChange {
 	newToOldColumnIndexes: number[];
@@ -124,6 +126,79 @@ export class BeautifulTableBindingStore {
 
 	getBinding(tableEl: HTMLTableElement): TableBinding | null {
 		return this.tableBindings.get(tableEl) ?? null;
+	}
+
+	getPreferredStableIdForRuntimeTable(
+		filePath: string,
+		lineStart: number,
+		tableIndex: number,
+		columnCount?: number,
+	): string | null {
+		let bestBinding: TableBinding | null = null;
+		let bestScore = Number.NEGATIVE_INFINITY;
+
+		for (const binding of this.tableBindings.values()) {
+			if (binding.filePath !== filePath || !binding.element.isConnected) {
+				continue;
+			}
+
+			if (columnCount !== undefined && binding.columnCount !== columnCount) {
+				continue;
+			}
+
+			const lineDistance = getRuntimeLineDistance(binding.lineStart, lineStart);
+			const sameTableIndex = binding.tableIndex === tableIndex;
+			if (!sameTableIndex && lineDistance > 0) {
+				continue;
+			}
+
+			if (
+				lineDistance > PREFERRED_RUNTIME_LINE_TOLERANCE &&
+				lineDistance !== 0
+			) {
+				continue;
+			}
+
+			const score =
+				(binding.mode === "live-preview" ? 100 : 0) +
+				(sameTableIndex ? 20 : 0) -
+				lineDistance;
+
+			if (score > bestScore) {
+				bestScore = score;
+				bestBinding = binding;
+			}
+		}
+
+		return bestBinding?.stableId ?? null;
+	}
+
+	getBindingRefreshStats(stableId: string): {
+		total: number;
+		reading: number;
+		livePreview: number;
+	} {
+		const elements = this.tableElementsByStableId.get(stableId);
+		if (!elements) {
+			return {total: 0, reading: 0, livePreview: 0};
+		}
+
+		let reading = 0;
+		let livePreview = 0;
+		for (const tableEl of elements) {
+			const binding = this.tableBindings.get(tableEl);
+			if (binding?.mode === "reading") {
+				reading += 1;
+			} else if (binding?.mode === "live-preview") {
+				livePreview += 1;
+			}
+		}
+
+		return {
+			total: elements.size,
+			reading,
+			livePreview,
+		};
 	}
 
 	findStyleMigrationSourceStableId(
@@ -576,4 +651,15 @@ export class BeautifulTableBindingStore {
 			binding.filePath === selection.filePath
 		);
 	}
+}
+
+function getRuntimeLineDistance(leftLineStart: number, rightLineStart: number): number {
+	if (
+		leftLineStart === UNKNOWN_TABLE_LINE_START ||
+		rightLineStart === UNKNOWN_TABLE_LINE_START
+	) {
+		return leftLineStart === rightLineStart ? 0 : Number.POSITIVE_INFINITY;
+	}
+
+	return Math.abs(leftLineStart - rightLineStart);
 }

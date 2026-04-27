@@ -56,6 +56,7 @@ type TranslationKey =
 	| "resetName"
 	| "resetDesc"
 	| "resetButton"
+	| "switchToLivePreviewNotice"
 	| "openSidebarCommand";
 
 type TranslationDictionary = Record<TranslationKey, string>;
@@ -119,6 +120,7 @@ const translations: Record<PluginLanguage, TranslationDictionary> = {
 		resetName: "重置当前表格",
 		resetDesc: "恢复默认样式，并按当前内容重新计算最佳列宽。",
 		resetButton: "重置",
+		switchToLivePreviewNotice: "切换到实时预览后再编辑表格样式。",
 		openSidebarCommand: "打开表格样式侧栏",
 	},
 	en: {
@@ -181,6 +183,7 @@ const translations: Record<PluginLanguage, TranslationDictionary> = {
 		resetName: "Reset current table",
 		resetDesc: "Restore defaults and recalculate optimal column widths from current content.",
 		resetButton: "Reset",
+		switchToLivePreviewNotice: "Switch to Live Preview to edit table styles.",
 		openSidebarCommand: "Open table style sidebar",
 	},
 };

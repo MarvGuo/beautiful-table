@@ -13,6 +13,12 @@ export interface ReadingModeTableMatch {
 
 export interface ReadingModeBindingController {
 	getColumnCount(tableEl: HTMLTableElement): number;
+	getPreferredStableIdForRuntimeTable?(
+		filePath: string,
+		lineStart: number,
+		tableIndex: number,
+		columnCount?: number,
+	): string | null;
 	createTableSelection(
 		filePath: string,
 		tableIndex: number,
@@ -77,7 +83,10 @@ export function prestyleRenderedReadingModeTables(
 	tableLineStarts: number[],
 	controller: Pick<
 		ReadingModeBindingController,
-		"createTableSelection" | "getColumnCount" | "prestyleTableElement"
+		| "createTableSelection"
+		| "getColumnCount"
+		| "getPreferredStableIdForRuntimeTable"
+		| "prestyleTableElement"
 	>,
 ): void {
 	if (!controller.prestyleTableElement) {
@@ -97,7 +106,15 @@ export function prestyleRenderedReadingModeTables(
 			lineStart,
 			controller.getColumnCount(tableEl),
 			tableEl,
-			{reservedStableIds},
+			{
+				reservedStableIds,
+				preferredStableId: controller.getPreferredStableIdForRuntimeTable?.(
+					filePath,
+					lineStart,
+					tableIndex,
+					controller.getColumnCount(tableEl),
+				) ?? undefined,
+			},
 		);
 		reservedStableIds.add(selection.stableId);
 		controller.prestyleTableElement?.(
@@ -162,7 +179,15 @@ export function syncRenderedReadingModeTables(
 			match.lineStart,
 			match.columnCount,
 			match.element,
-			{reservedStableIds},
+			{
+				reservedStableIds,
+				preferredStableId: controller.getPreferredStableIdForRuntimeTable?.(
+					filePath,
+					match.lineStart,
+					match.tableIndex,
+					match.columnCount,
+				) ?? undefined,
+			},
 		);
 		reservedStableIds.add(selection.stableId);
 		controller.bindTableElement(owner, match.element, {

@@ -34,9 +34,13 @@ export default class BeautifulTablePlugin extends Plugin {
 			);
 			this.registerEvent(
 				this.app.workspace.on("file-open", (file) => {
+					this.controller.noteActiveMarkdownView(
+						this.app.workspace.getActiveViewOfType(MarkdownView),
+					);
 					this.controller.syncSelectedTableForFileChange(
 						file instanceof TFile ? file : null,
 					);
+					this.controller.refreshSidebarView();
 					this.readingModeRebinder.refreshNow();
 					this.readingModeRebinder.scheduleSettledRefresh();
 				}),
@@ -44,16 +48,23 @@ export default class BeautifulTablePlugin extends Plugin {
 			this.registerEvent(
 				this.app.workspace.on("active-leaf-change", (leaf) => {
 					if (!(leaf?.view instanceof MarkdownView)) {
+						this.controller.refreshSidebarView();
 						return;
 					}
 
+					this.controller.noteActiveMarkdownView(leaf.view);
 					this.controller.syncSelectedTableForFileChange(leaf.view.file ?? null);
+					this.controller.refreshSidebarView();
 					this.readingModeRebinder.refreshNow();
 					this.readingModeRebinder.scheduleSettledRefresh();
 				}),
 			);
 			this.registerEvent(
 				this.app.workspace.on("layout-change", () => {
+					this.controller.noteActiveMarkdownView(
+						this.app.workspace.getActiveViewOfType(MarkdownView),
+					);
+					this.controller.refreshSidebarView();
 					this.readingModeRebinder.refreshNow();
 					this.readingModeRebinder.scheduleSettledRefresh();
 				}),
@@ -61,7 +72,7 @@ export default class BeautifulTablePlugin extends Plugin {
 		this.addCommand({
 			id: "open-table-style-sidebar",
 			name: this.controller.t("openSidebarCommand"),
-			callback: () => void this.controller.openTableStyleSidebar(),
+			callback: () => void this.controller.openEditableTableStyleSidebar(),
 		});
 	}
 
