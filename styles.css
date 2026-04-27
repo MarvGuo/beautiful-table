@@ -1,8 +1,780 @@
-/*
+/* 1. Theme tokens */
 
-This CSS file will be included with your plugin, and
-available in the app when your plugin is enabled.
+:root {
+	--beautiful-table-bg: #ffffff;
+	--beautiful-table-border: #dee0e3;
+	--beautiful-table-header-bg: #f5f6f7;
+	--beautiful-table-zebra: #fafafa;
+	--beautiful-table-row-hover: var(--background-modifier-hover, #f5f6f7);
+	--beautiful-table-row-hover-zebra: color-mix(in srgb, var(--background-modifier-hover, #f5f6f7) 82%, var(--beautiful-table-zebra));
+	--beautiful-table-selected-bg: #e6f3ff;
+	--beautiful-table-selected-border: #3370ff;
+	--beautiful-table-text: #1f2329;
+	--beautiful-table-muted: #646a73;
+	--beautiful-table-shadow: 0 1px 2px rgba(31, 35, 41, 0.04);
+	--beautiful-table-block-margin: 1rem 0;
+	--beautiful-table-cell-padding: 12px 16px;
+	--beautiful-table-compact-cell-padding: 8px;
+	--beautiful-table-scroll-padding: 2px;
+	--beautiful-table-live-preview-scroll-padding: 10px 2px 12px 12px;
+	--beautiful-table-live-preview-margin: 0.35rem 0;
+	--beautiful-table-active-shadow:
+		inset 3px 0 0 var(--beautiful-table-selected-border),
+		0 0 0 2px rgba(51, 112, 255, 0.16),
+		0 1px 2px rgba(31, 35, 41, 0.06);
+}
 
-If your plugin does not need CSS, delete this file.
+.theme-dark {
+	--beautiful-table-bg: #1f2329;
+	--beautiful-table-border: #3a414d;
+	--beautiful-table-header-bg: #2a2f37;
+	--beautiful-table-zebra: #242a33;
+	--beautiful-table-row-hover: var(--background-modifier-hover, #2b3340);
+	--beautiful-table-row-hover-zebra: color-mix(in srgb, var(--background-modifier-hover, #2b3340) 76%, var(--beautiful-table-zebra));
+	--beautiful-table-selected-bg: rgba(51, 112, 255, 0.18);
+	--beautiful-table-selected-border: #5b8cff;
+	--beautiful-table-text: #e5eaf3;
+	--beautiful-table-muted: #9aa3b2;
+	--beautiful-table-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+	--beautiful-table-active-shadow:
+		inset 3px 0 0 var(--beautiful-table-selected-border),
+		0 0 0 2px rgba(91, 140, 255, 0.22),
+		0 1px 2px rgba(0, 0, 0, 0.3);
+}
 
-*/
+/* 2. Native Obsidian table baseline before plugin binding */
+
+.markdown-preview-view table:not([data-beautiful-styled]),
+.markdown-reading-view .markdown-rendered table:not([data-beautiful-styled]) {
+	width: auto;
+	max-width: none;
+	margin: var(--beautiful-table-block-margin);
+	border-collapse: separate !important;
+	border-spacing: 0 !important;
+	border: 1px solid var(--beautiful-table-border);
+	border-radius: 8px;
+	background: var(--beautiful-table-bg);
+	color: var(--beautiful-table-text);
+	box-shadow: var(--beautiful-table-shadow);
+	overflow: hidden;
+}
+
+.markdown-preview-view table:not([data-beautiful-styled]) th,
+.markdown-preview-view table:not([data-beautiful-styled]) td,
+.markdown-reading-view .markdown-rendered table:not([data-beautiful-styled]) th,
+.markdown-reading-view .markdown-rendered table:not([data-beautiful-styled]) td {
+	padding: var(--beautiful-table-compact-cell-padding) !important;
+	border-right: 1px solid var(--beautiful-table-border);
+	border-bottom: 1px solid var(--beautiful-table-border);
+	background: var(--beautiful-table-bg);
+	box-sizing: border-box;
+	vertical-align: top;
+}
+
+.markdown-preview-view table:not([data-beautiful-styled]) th:empty::before,
+.markdown-preview-view table:not([data-beautiful-styled]) td:empty::before,
+.markdown-reading-view .markdown-rendered table:not([data-beautiful-styled]) th:empty::before,
+.markdown-reading-view .markdown-rendered table:not([data-beautiful-styled]) td:empty::before {
+	content: "\00a0";
+	visibility: hidden;
+}
+
+.markdown-preview-view table:not([data-beautiful-styled]) th,
+.markdown-reading-view .markdown-rendered table:not([data-beautiful-styled]) th {
+	background: var(--beautiful-table-header-bg);
+	font-weight: 600;
+}
+
+.markdown-preview-view table:not([data-beautiful-styled]) th:last-child,
+.markdown-preview-view table:not([data-beautiful-styled]) td:last-child,
+.markdown-reading-view .markdown-rendered table:not([data-beautiful-styled]) th:last-child,
+.markdown-reading-view .markdown-rendered table:not([data-beautiful-styled]) td:last-child {
+	border-right: none;
+}
+
+.markdown-preview-view table:not([data-beautiful-styled]) tr:last-child td,
+.markdown-reading-view .markdown-rendered table:not([data-beautiful-styled]) tr:last-child td {
+	border-bottom: none;
+}
+
+.markdown-preview-view table:not([data-beautiful-styled]) tbody tr:nth-child(even) td,
+.markdown-reading-view .markdown-rendered table:not([data-beautiful-styled]) tbody tr:nth-child(even) td {
+	background: var(--beautiful-table-zebra);
+}
+
+.markdown-preview-view table:not([data-beautiful-styled]) tbody tr:hover td,
+.markdown-reading-view .markdown-rendered table:not([data-beautiful-styled]) tbody tr:hover td {
+	background: var(--beautiful-table-row-hover);
+}
+
+.markdown-preview-view table:not([data-beautiful-styled]) tbody tr:nth-child(even):hover td,
+.markdown-reading-view .markdown-rendered table:not([data-beautiful-styled]) tbody tr:nth-child(even):hover td {
+	background: var(--beautiful-table-row-hover-zebra);
+}
+
+.markdown-preview-view table:not([data-beautiful-styled]) th:first-child,
+.markdown-reading-view .markdown-rendered table:not([data-beautiful-styled]) th:first-child {
+	border-top-left-radius: 8px;
+}
+
+.markdown-preview-view table:not([data-beautiful-styled]) th:last-child,
+.markdown-reading-view .markdown-rendered table:not([data-beautiful-styled]) th:last-child {
+	border-top-right-radius: 8px;
+}
+
+.markdown-preview-view table:not([data-beautiful-styled]) tr:last-child td:first-child,
+.markdown-reading-view .markdown-rendered table:not([data-beautiful-styled]) tr:last-child td:first-child {
+	border-bottom-left-radius: 8px;
+}
+
+.markdown-preview-view table:not([data-beautiful-styled]) tr:last-child td:last-child,
+.markdown-reading-view .markdown-rendered table:not([data-beautiful-styled]) tr:last-child td:last-child {
+	border-bottom-right-radius: 8px;
+}
+
+/* 3. Styled table shell shared by Reading Mode and Live Preview */
+
+.markdown-rendered table.beautiful-table-native,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native {
+	width: auto;
+	max-width: none;
+	margin: var(--beautiful-table-block-margin);
+	border-collapse: separate !important;
+	border-spacing: 0 !important;
+	border: 1px solid var(--beautiful-table-border);
+	border-radius: var(--beautiful-table-radius, 8px);
+	background: var(--beautiful-table-bg);
+	color: var(--beautiful-table-text);
+	box-shadow: var(--beautiful-table-shadow);
+	overflow: hidden;
+}
+
+/* 4. Scroll container
+   The container owns horizontal scrolling. The table owns visual styling.
+   Keep a small padding so active-table shadows are not clipped by overflow. */
+
+.beautiful-table-scroll-container {
+	box-sizing: border-box;
+	display: block;
+	max-width: 100%;
+	padding: var(--beautiful-table-scroll-padding);
+	overflow-x: hidden;
+	overflow-y: visible;
+}
+
+.beautiful-table-scroll-container.is-beautiful-table-scrollable {
+	overflow-x: auto;
+	-webkit-overflow-scrolling: touch;
+}
+
+/* 5. Reading Mode and Live Preview adapters
+   Reading Mode owns vertical table rhythm. Live Preview keeps Obsidian's
+   table-wrapper directly around the table so native drag borders stay aligned. */
+
+.markdown-rendered .beautiful-table-scroll-container {
+	margin: var(--beautiful-table-block-margin);
+}
+
+.markdown-source-view.mod-cm6 .cm-table-widget .beautiful-table-scroll-container {
+	margin: var(--beautiful-table-live-preview-margin);
+	padding: var(--beautiful-table-live-preview-scroll-padding);
+}
+
+/* Required for Obsidian row/column handles and drag borders after wrapping. */
+.markdown-source-view.mod-cm6 .cm-table-widget .table-wrapper:has(.beautiful-table-scroll-container),
+.markdown-source-view.mod-cm6 .cm-table-widget .beautiful-table-scroll-container > .table-wrapper {
+	overflow: visible;
+}
+
+/* Prevent double vertical spacing once the inner scroll wrapper owns handle padding. */
+.markdown-source-view.mod-cm6 .cm-embed-block.cm-table-widget.markdown-rendered:has(.beautiful-table-scroll-container) {
+	padding-top: 0;
+	padding-bottom: 0;
+}
+
+.beautiful-table-scroll-container > table.beautiful-table-native,
+.beautiful-table-scroll-container > .table-wrapper > table.beautiful-table-native {
+	margin-top: 0;
+	margin-bottom: 0;
+}
+
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native {
+	margin: var(--beautiful-table-live-preview-margin);
+	border: 1px solid var(--beautiful-table-border);
+	box-shadow: var(--beautiful-table-shadow);
+	overflow: visible;
+}
+
+.markdown-source-view.mod-cm6 .cm-table-widget {
+	overflow: visible;
+}
+
+.markdown-source-view.mod-cm6 .cm-embed-block.cm-table-widget.markdown-rendered {
+	padding-top: 10px;
+	padding-bottom: 12px;
+}
+
+/* 6. Styled table cells and alignment */
+
+.markdown-rendered table.beautiful-table-native th,
+.markdown-rendered table.beautiful-table-native td,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native th,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native td {
+	padding: var(--beautiful-table-cell-padding) !important;
+	border-right: 1px solid var(--beautiful-table-border);
+	border-bottom: 1px solid var(--beautiful-table-border);
+	background: var(--beautiful-table-bg);
+	box-sizing: border-box;
+	vertical-align: top;
+}
+
+.markdown-rendered table.beautiful-table-native th:empty::before,
+.markdown-rendered table.beautiful-table-native td:empty::before {
+	content: "\00a0";
+	visibility: hidden;
+}
+
+.markdown-rendered table.beautiful-table-native th[data-beautiful-vertical-align="top"],
+.markdown-rendered table.beautiful-table-native td[data-beautiful-vertical-align="top"],
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native th[data-beautiful-vertical-align="top"],
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native td[data-beautiful-vertical-align="top"] {
+	vertical-align: top !important;
+}
+
+table.beautiful-table-native th[data-beautiful-vertical-align="top"],
+table.beautiful-table-native td[data-beautiful-vertical-align="top"] {
+	vertical-align: top !important;
+}
+
+.markdown-rendered table.beautiful-table-native th[data-beautiful-vertical-align="middle"],
+.markdown-rendered table.beautiful-table-native td[data-beautiful-vertical-align="middle"],
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native th[data-beautiful-vertical-align="middle"],
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native td[data-beautiful-vertical-align="middle"] {
+	vertical-align: middle !important;
+}
+
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native th[data-beautiful-vertical-align="middle"] > .table-cell-wrapper,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native td[data-beautiful-vertical-align="middle"] > .table-cell-wrapper {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	justify-content: center;
+	width: 100%;
+	min-height: 100%;
+}
+
+table.beautiful-table-native th[data-beautiful-vertical-align="middle"],
+table.beautiful-table-native td[data-beautiful-vertical-align="middle"] {
+	vertical-align: middle !important;
+}
+
+.markdown-rendered table.beautiful-table-native th[data-beautiful-vertical-align="bottom"],
+.markdown-rendered table.beautiful-table-native td[data-beautiful-vertical-align="bottom"],
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native th[data-beautiful-vertical-align="bottom"],
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native td[data-beautiful-vertical-align="bottom"] {
+	vertical-align: bottom !important;
+}
+
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native th[data-beautiful-vertical-align="bottom"] > .table-cell-wrapper,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native td[data-beautiful-vertical-align="bottom"] > .table-cell-wrapper {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	justify-content: flex-end;
+	width: 100%;
+	min-height: 100%;
+}
+
+table.beautiful-table-native th[data-beautiful-vertical-align="bottom"],
+table.beautiful-table-native td[data-beautiful-vertical-align="bottom"] {
+	vertical-align: bottom !important;
+}
+
+table.beautiful-table-native th[data-beautiful-horizontal-align="left"],
+table.beautiful-table-native td[data-beautiful-horizontal-align="left"] {
+	text-align: left !important;
+}
+
+table.beautiful-table-native th[data-beautiful-horizontal-align="center"],
+table.beautiful-table-native td[data-beautiful-horizontal-align="center"] {
+	text-align: center !important;
+}
+
+table.beautiful-table-native th[data-beautiful-horizontal-align="right"],
+table.beautiful-table-native td[data-beautiful-horizontal-align="right"] {
+	text-align: right !important;
+}
+
+table.beautiful-table-native th[data-beautiful-horizontal-align] > .table-cell-wrapper,
+table.beautiful-table-native td[data-beautiful-horizontal-align] > .table-cell-wrapper,
+table.beautiful-table-native th[data-beautiful-horizontal-align] .math,
+table.beautiful-table-native td[data-beautiful-horizontal-align] .math,
+table.beautiful-table-native th[data-beautiful-horizontal-align] mjx-container.MathJax,
+table.beautiful-table-native td[data-beautiful-horizontal-align] mjx-container.MathJax {
+	text-align: inherit !important;
+}
+
+/* 7. Table states, handles, stripes, and active highlight */
+
+.markdown-rendered table.beautiful-table-native.is-beautiful-compact th,
+.markdown-rendered table.beautiful-table-native.is-beautiful-compact td,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-compact th,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-compact td,
+table.beautiful-table-native.is-beautiful-compact th,
+table.beautiful-table-native.is-beautiful-compact td {
+	padding: var(--beautiful-table-compact-cell-padding) !important;
+}
+
+.markdown-rendered table.beautiful-table-native th,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native th,
+table.beautiful-table-native th {
+	background: var(--beautiful-table-header-bg);
+	font-weight: 600;
+}
+
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native th.mod-active-row-handle,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native th.mod-active-col-handle {
+	padding: 0 !important;
+}
+
+/* Keep Obsidian's handle cell padding split intact so drag target borders align. */
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native th.mod-active-row-handle > .table-cell-wrapper,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native th.mod-active-col-handle > .table-cell-wrapper {
+	box-sizing: border-box;
+	display: block;
+	padding: var(--beautiful-table-cell-padding) !important;
+	width: 100%;
+}
+
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-compact th.mod-active-row-handle > .table-cell-wrapper,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-compact th.mod-active-col-handle > .table-cell-wrapper {
+	padding: var(--beautiful-table-compact-cell-padding) !important;
+}
+
+.markdown-rendered table.beautiful-table-native.is-beautiful-header-row thead tr > *,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-header-row thead tr > *,
+.markdown-rendered table.beautiful-table-native.is-beautiful-tbody-header-row tbody tr:first-child > *,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-tbody-header-row tbody tr:first-child > *,
+table.beautiful-table-native.is-beautiful-header-row thead tr > *,
+table.beautiful-table-native.is-beautiful-tbody-header-row tbody tr:first-child > * {
+	background: var(--beautiful-table-header-bg);
+	font-weight: 600;
+}
+
+.markdown-rendered table.beautiful-table-native.is-beautiful-no-header-row th,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-no-header-row th,
+table.beautiful-table-native.is-beautiful-no-header-row th {
+	background: var(--beautiful-table-bg);
+	font-weight: 400;
+}
+
+.markdown-rendered table.beautiful-table-native th:last-child,
+.markdown-rendered table.beautiful-table-native td:last-child,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native th:last-child,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native td:last-child,
+table.beautiful-table-native th:last-child,
+table.beautiful-table-native td:last-child {
+	border-right: none;
+}
+
+.markdown-rendered table.beautiful-table-native tr:last-child td,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native tr:last-child td,
+table.beautiful-table-native tr:last-child td {
+	border-bottom: none;
+}
+
+.markdown-rendered table.beautiful-table-native.is-beautiful-striped tbody tr:nth-child(even) td,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-striped tbody tr:nth-child(even) td {
+	background: var(--beautiful-table-zebra);
+}
+
+.markdown-rendered table.beautiful-table-native.is-beautiful-striped.is-beautiful-no-header-row tbody tr:nth-child(even) td,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-striped.is-beautiful-no-header-row tbody tr:nth-child(even) td {
+	background: var(--beautiful-table-bg);
+}
+
+.markdown-rendered table.beautiful-table-native.is-beautiful-striped.is-beautiful-no-header-row tbody tr:nth-child(odd) td,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-striped.is-beautiful-no-header-row tbody tr:nth-child(odd) td {
+	background: var(--beautiful-table-zebra);
+}
+
+.markdown-rendered table.beautiful-table-native.is-beautiful-header-column tbody tr > :first-child,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-header-column tbody tr > :first-child,
+.markdown-rendered table.beautiful-table-native.is-beautiful-header-column.is-beautiful-striped tbody tr:nth-child(even) > :first-child,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-header-column.is-beautiful-striped tbody tr:nth-child(even) > :first-child,
+.markdown-rendered table.beautiful-table-native.is-beautiful-header-column.is-beautiful-striped.is-beautiful-no-header-row tbody tr:nth-child(odd) > :first-child,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-header-column.is-beautiful-striped.is-beautiful-no-header-row tbody tr:nth-child(odd) > :first-child {
+	background: var(--beautiful-table-header-bg);
+	font-weight: 600;
+}
+
+.markdown-rendered table.beautiful-table-native tbody tr:hover td,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native tbody tr:hover td {
+	background: var(--beautiful-table-row-hover);
+}
+
+.markdown-rendered table.beautiful-table-native.is-beautiful-striped tbody tr:nth-child(even):hover td,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-striped tbody tr:nth-child(even):hover td,
+.markdown-rendered table.beautiful-table-native.is-beautiful-striped.is-beautiful-no-header-row tbody tr:nth-child(odd):hover td,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-striped.is-beautiful-no-header-row tbody tr:nth-child(odd):hover td {
+	background: var(--beautiful-table-row-hover-zebra);
+}
+
+.markdown-rendered table.beautiful-table-native.is-beautiful-no-header-row thead tr:hover th,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-no-header-row thead tr:hover th {
+	background: var(--beautiful-table-row-hover);
+}
+
+.markdown-rendered table.beautiful-table-native.is-beautiful-header-column tbody tr:hover > :first-child,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-header-column tbody tr:hover > :first-child {
+	background: var(--beautiful-table-row-hover);
+}
+
+.markdown-rendered table.beautiful-table-native.is-beautiful-header-column.is-beautiful-striped tbody tr:nth-child(even):hover > :first-child,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-header-column.is-beautiful-striped tbody tr:nth-child(even):hover > :first-child,
+.markdown-rendered table.beautiful-table-native.is-beautiful-header-column.is-beautiful-striped.is-beautiful-no-header-row tbody tr:nth-child(odd):hover > :first-child,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-header-column.is-beautiful-striped.is-beautiful-no-header-row tbody tr:nth-child(odd):hover > :first-child {
+	background: var(--beautiful-table-row-hover-zebra);
+}
+
+.markdown-rendered table.beautiful-table-native.is-beautiful-header-column tr > :first-child,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-header-column tr > :first-child {
+	background: var(--beautiful-table-header-bg);
+	font-weight: 600;
+}
+
+.markdown-rendered table.beautiful-table-native.is-beautiful-table-active,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native.is-beautiful-table-active,
+table.beautiful-table-native.is-beautiful-table-active {
+	box-shadow: var(--beautiful-table-active-shadow);
+}
+
+.markdown-rendered table.beautiful-table-native.is-beautiful-table-active {
+	margin-left: 2px;
+}
+
+.markdown-rendered table.beautiful-table-native th:first-child,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native th:first-child,
+table.beautiful-table-native th:first-child {
+	border-top-left-radius: var(--beautiful-table-radius, 8px);
+}
+
+.markdown-rendered table.beautiful-table-native th:last-child,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native th:last-child,
+table.beautiful-table-native th:last-child {
+	border-top-right-radius: var(--beautiful-table-radius, 8px);
+}
+
+.markdown-rendered table.beautiful-table-native tr:last-child td:first-child,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native tr:last-child td:first-child,
+table.beautiful-table-native tr:last-child td:first-child {
+	border-bottom-left-radius: var(--beautiful-table-radius, 8px);
+}
+
+.markdown-rendered table.beautiful-table-native tr:last-child td:last-child,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native tr:last-child td:last-child,
+table.beautiful-table-native tr:last-child td:last-child {
+	border-bottom-right-radius: var(--beautiful-table-radius, 8px);
+}
+
+/* 8. Sidebar layout and column controls */
+
+.beautiful-table-sidebar {
+	padding: 10px 16px 20px;
+	container-name: beautiful-table-sidebar;
+	container-type: inline-size;
+}
+
+.beautiful-table-sidebar-header {
+	margin-bottom: 8px;
+	padding-inline: 18px;
+}
+
+.beautiful-table-sidebar-header h3,
+.beautiful-table-sidebar-empty h3,
+.beautiful-table-sidebar-section h4 {
+	margin: 0 0 6px;
+}
+
+.beautiful-table-sidebar-meta,
+.beautiful-table-sidebar-hint,
+.beautiful-table-sidebar-empty p {
+	margin: 0;
+	color: var(--beautiful-table-muted);
+	font-size: 13px;
+	line-height: 1.45;
+}
+
+.beautiful-table-sidebar .setting-item {
+	padding-block: 10px;
+}
+
+.beautiful-table-sidebar .setting-item-name {
+	line-height: 1.3;
+}
+
+.beautiful-table-sidebar-column-setting .setting-item-name {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.beautiful-table-sidebar-column-setting.is-header-column {
+	background: color-mix(in srgb, var(--beautiful-table-header-bg) 92%, transparent);
+	border-radius: 8px;
+	box-shadow: inset 2px 0 0 color-mix(in srgb, var(--interactive-accent) 28%, transparent);
+}
+
+.beautiful-table-sidebar-column-setting.is-header-column .setting-item-name {
+	color: var(--text-normal);
+}
+
+.beautiful-table-sidebar-column-setting.is-column-active.is-header-column {
+	box-shadow:
+		inset 3px 0 0 color-mix(in srgb, var(--interactive-accent) 55%, transparent),
+		inset 0 0 0 1px color-mix(in srgb, var(--interactive-accent) 10%, transparent);
+}
+
+.beautiful-table-sidebar-column-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	color: color-mix(in srgb, var(--interactive-accent) 72%, var(--text-muted));
+	background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+}
+
+.beautiful-table-sidebar-column-badge svg {
+	width: 12px;
+	height: 12px;
+	stroke-width: 2.1;
+}
+
+.beautiful-table-sidebar .setting-item-description {
+	line-height: 1.35;
+}
+
+.beautiful-table-sidebar-section {
+	margin-top: 14px;
+}
+
+.beautiful-table-sidebar-section > h4,
+.beautiful-table-sidebar-section > .beautiful-table-sidebar-hint,
+.beautiful-table-sidebar-empty {
+	padding-inline: 18px;
+}
+
+.beautiful-table-sidebar-column-setting .setting-item-control {
+	gap: 6px;
+	align-items: center;
+}
+
+.beautiful-table-sidebar-column-setting .setting-item-control input[type="text"],
+.beautiful-table-sidebar-column-setting .setting-item-control input[type="number"] {
+	width: 88px;
+}
+
+.beautiful-table-sidebar-column-control {
+	flex-wrap: nowrap;
+}
+
+.beautiful-table-sidebar-column-draggable {
+	cursor: grab;
+	touch-action: manipulation;
+	user-select: none;
+}
+
+.beautiful-table-sidebar-column-draggable .setting-item-control,
+.beautiful-table-sidebar-column-draggable .setting-item-control * {
+	cursor: auto;
+}
+
+.beautiful-table-sidebar-column-draggable.is-column-dragging {
+	cursor: grabbing;
+	opacity: 0.72;
+}
+
+.beautiful-table-sidebar-column-setting.is-column-active {
+	background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+	border-radius: 8px;
+	box-shadow: inset 3px 0 0 color-mix(in srgb, var(--interactive-accent) 55%, transparent);
+}
+
+.beautiful-table-sidebar.is-column-dragging {
+	user-select: none;
+}
+
+.beautiful-table-sidebar-column-setting.is-column-drop-target {
+	background: rgba(51, 112, 255, 0.08);
+	border-radius: 8px;
+	outline: 2px solid rgba(51, 112, 255, 0.24);
+	outline-offset: 2px;
+}
+
+.beautiful-table-sidebar-icon-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+@container beautiful-table-sidebar (max-width: 300px) {
+	.beautiful-table-sidebar .setting-item {
+		align-items: stretch;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.beautiful-table-sidebar .setting-item-info {
+		margin-right: 0;
+		width: 100%;
+	}
+
+	.beautiful-table-sidebar .setting-item-name,
+	.beautiful-table-sidebar .setting-item-description {
+		max-width: 100%;
+		overflow-wrap: anywhere;
+	}
+
+	.beautiful-table-sidebar .setting-item-description {
+		display: none;
+	}
+
+	.beautiful-table-sidebar .setting-item-control {
+		justify-content: flex-start;
+		margin-inline-start: 0;
+		width: 100%;
+	}
+
+	.beautiful-table-sidebar .setting-item-control input[type="range"] {
+		width: 100%;
+	}
+
+	.beautiful-table-sidebar-column-setting .setting-item-control {
+		display: grid;
+		gap: 6px;
+		grid-template-columns: repeat(4, minmax(28px, 1fr));
+	}
+
+	.beautiful-table-sidebar-column-setting .setting-item-control input[type="text"],
+	.beautiful-table-sidebar-column-setting .setting-item-control input[type="number"] {
+		grid-column: 1 / -1;
+		width: 100%;
+	}
+
+	.beautiful-table-sidebar-column-setting .beautiful-table-sidebar-icon-button {
+		min-width: 0;
+		width: 100%;
+	}
+
+	.beautiful-table-sidebar-column-setting .beautiful-table-sidebar-icon-button .clickable-icon,
+	.beautiful-table-sidebar-column-setting .beautiful-table-sidebar-icon-button button {
+		justify-content: center;
+		width: 100%;
+	}
+
+	.beautiful-table-sidebar .setting-item:not(.beautiful-table-sidebar-column-setting) .setting-item-control button {
+		width: 100%;
+	}
+}
+
+@media (max-width: 700px) {
+	.beautiful-table-sidebar {
+		padding: 8px 10px 18px;
+	}
+}
+
+/* 9. Renderer fallback styles
+   These rules support renderer-created tables outside Obsidian's standard
+   Reading Mode / Live Preview scopes. Keep them after sidebar rules so the
+   scoped Obsidian adapters above remain the primary styling path. */
+
+table.beautiful-table-native {
+	width: auto;
+	max-width: none;
+	margin: var(--beautiful-table-block-margin);
+	border-collapse: separate !important;
+	border-spacing: 0 !important;
+	border: 1px solid var(--beautiful-table-border);
+	border-radius: var(--beautiful-table-radius, 8px);
+	background: var(--beautiful-table-bg);
+	color: var(--beautiful-table-text);
+	box-shadow: var(--beautiful-table-shadow);
+	overflow: hidden;
+}
+
+table.beautiful-table-native th,
+table.beautiful-table-native td {
+	padding: var(--beautiful-table-cell-padding) !important;
+	border-right: 1px solid var(--beautiful-table-border);
+	border-bottom: 1px solid var(--beautiful-table-border);
+	background: var(--beautiful-table-bg);
+	box-sizing: border-box;
+	vertical-align: top;
+}
+
+.markdown-rendered table.beautiful-table-native th .table-cell,
+.markdown-rendered table.beautiful-table-native td .table-cell,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native th .table-cell,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native td .table-cell,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native th [class*="table-cell"],
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native td [class*="table-cell"],
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native th [class*="cm-table"],
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native td [class*="cm-table"],
+table.beautiful-table-native th .table-cell,
+table.beautiful-table-native td .table-cell,
+table.beautiful-table-native th [class*="table-cell"],
+table.beautiful-table-native td [class*="table-cell"],
+.beautiful-table-cell-content {
+	padding: 0 !important;
+}
+
+.beautiful-table-header-cell,
+.beautiful-table-cell {
+	padding: var(--beautiful-table-cell-padding) !important;
+	box-sizing: border-box;
+}
+
+table.beautiful-table-native.is-beautiful-striped tbody tr:nth-child(even) td {
+	background: var(--beautiful-table-zebra);
+}
+
+table.beautiful-table-native.is-beautiful-striped.is-beautiful-no-header-row tbody tr:nth-child(even) td {
+	background: var(--beautiful-table-bg);
+}
+
+table.beautiful-table-native.is-beautiful-striped.is-beautiful-no-header-row tbody tr:nth-child(odd) td {
+	background: var(--beautiful-table-zebra);
+}
+
+table.beautiful-table-native.is-beautiful-header-column tbody tr > :first-child,
+table.beautiful-table-native.is-beautiful-header-column.is-beautiful-striped tbody tr:nth-child(even) > :first-child,
+table.beautiful-table-native.is-beautiful-header-column.is-beautiful-striped.is-beautiful-no-header-row tbody tr:nth-child(odd) > :first-child {
+	background: var(--beautiful-table-header-bg);
+	font-weight: 600;
+}
+
+table.beautiful-table-native tbody tr:hover td,
+table.beautiful-table-native.is-beautiful-no-header-row thead tr:hover th {
+	background: var(--beautiful-table-row-hover);
+}
+
+table.beautiful-table-native.is-beautiful-striped tbody tr:nth-child(even):hover td,
+table.beautiful-table-native.is-beautiful-striped.is-beautiful-no-header-row tbody tr:nth-child(odd):hover td {
+	background: var(--beautiful-table-row-hover-zebra);
+}
+
+table.beautiful-table-native.is-beautiful-header-column tbody tr:hover > :first-child {
+	background: var(--beautiful-table-row-hover);
+}
+
+table.beautiful-table-native.is-beautiful-header-column.is-beautiful-striped tbody tr:nth-child(even):hover > :first-child,
+table.beautiful-table-native.is-beautiful-header-column.is-beautiful-striped.is-beautiful-no-header-row tbody tr:nth-child(odd):hover > :first-child {
+	background: var(--beautiful-table-row-hover-zebra);
+}
+
+table.beautiful-table-native.is-beautiful-header-column tr > :first-child {
+	background: var(--beautiful-table-header-bg);
+	font-weight: 600;
+}

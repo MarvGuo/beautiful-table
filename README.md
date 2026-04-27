@@ -1,90 +1,270 @@
-# Obsidian Sample Plugin
+# Beautiful Table
 
-This is a sample plugin for Obsidian (https://obsidian.md).
+Beautiful Table is an Obsidian plugin for making Markdown tables easier to style, resize, and read. It adds a right sidebar where you can adjust table appearance without changing the Markdown table format itself.
 
-This project uses TypeScript to provide type checking and documentation.
-The repo depends on the latest plugin API (obsidian.d.ts) in TypeScript Definition format, which contains TSDoc comments describing what it does.
+## Demo
 
-This sample plugin demonstrates some of the basic functionality the plugin API can do.
-- Adds a ribbon icon, which shows a Notice when clicked.
-- Adds a command "Open modal (simple)" which opens a Modal.
-- Adds a plugin setting tab to the settings page.
-- Registers a global click event and output 'click' to the console.
-- Registers a global interval which logs 'setInterval' to the console.
+![Beautiful Table demo](assets/beautiful-table-demo.gif)
 
-## First time developing plugins?
+## Highlights
 
-Quick starting guide for new plugin devs:
+- Edit table styles from a dedicated right sidebar
+- Works in Reading Mode and Live Preview
+- Set column widths with pixel values only
+- Auto-calculate best-fit widths from table content
+- Quickly increase or decrease column width in 10px steps
+- Reorder columns by long-press dragging column controls in the sidebar
+- Configure horizontal and vertical alignment per column
+- Use the first row as a styled header row, or treat it as normal content
+- Enable compact spacing by default for denser tables
+- Toggle zebra striping and rounded corners
+- Persist settings per table
+- Supports Chinese and English interface text
+- Runs locally in Obsidian with no network requests
 
-- Check if [someone already developed a plugin for what you want](https://obsidian.md/plugins)! There might be an existing plugin similar enough that you can partner up with.
-- Make a copy of this repo as a template with the "Use this template" button (login to GitHub if you don't see it).
-- Clone your repo to a local development folder. For convenience, you can place this folder in your `.obsidian/plugins/your-plugin-name` folder.
-- Install NodeJS, then run `npm i` in the command line under your repo folder.
-- Run `npm run dev` to compile your plugin from `main.ts` to `main.js`.
-- Make changes to `main.ts` (or create new `.ts` files). Those changes should be automatically compiled into `main.js`.
-- Reload Obsidian to load the new version of your plugin.
-- Enable plugin in settings window.
-- For updates to the Obsidian API run `npm update` in the command line under your repo folder.
+## How It Works
 
-## Releasing new releases
+Beautiful Table keeps your source as normal Markdown tables. It does not convert tables into HTML, databases, or a custom syntax.
 
-- Update your `manifest.json` with your new version number, such as `1.0.1`, and the minimum Obsidian version required for your latest release.
-- Update your `versions.json` file with `"new-plugin-version": "minimum-obsidian-version"` so older versions of Obsidian can download an older version of your plugin that's compatible.
-- Create new GitHub release using your new version number as the "Tag version". Use the exact version number, don't include a prefix `v`. See here for an example: https://github.com/obsidianmd/obsidian-sample-plugin/releases
-- Upload the files `manifest.json`, `main.js`, `styles.css` as binary attachments. Note: The manifest.json file must be in two places, first the root path of your repository and also in the release.
-- Publish the release.
+When you select a table, the plugin stores visual settings for that table and applies them in Obsidian. Column widths are written as pixel-based style settings in plugin data, not into your note content.
 
-> You can simplify the version bump process by running `npm version patch`, `npm version minor` or `npm version major` after updating `minAppVersion` manually in `manifest.json`.
-> The command will bump version in `manifest.json` and `package.json`, and add the entry for the new version to `versions.json`
+Most style changes are stored in plugin data only. Column reordering is the exception: when you drag a column to a new position, Beautiful Table rewrites the selected Markdown table so the source order matches the visual order.
 
-## Adding your plugin to the community plugin list
+## Basic Usage
 
-- Check the [plugin guidelines](https://docs.obsidian.md/Plugins/Releasing/Plugin+guidelines).
-- Publish an initial version.
-- Make sure you have a `README.md` file in the root of your repo.
-- Make a pull request at https://github.com/obsidianmd/obsidian-releases to add your plugin.
+1. Open a note containing a Markdown table.
+2. Switch to Reading Mode or Live Preview.
+3. Click any table.
+4. The **Table Style** sidebar opens on the right.
+5. Adjust column widths, alignment, header row behavior, zebra striping, compact spacing, and corner radius.
 
-## How to use
+You can also open the sidebar from the command palette with **Open table style sidebar**.
 
-- Clone this repo.
-- Make sure your NodeJS is at least v16 (`node --version`).
-- `npm i` or `yarn` to install dependencies.
-- `npm run dev` to start compilation in watch mode.
+## Column Widths
 
-## Manually installing the plugin
+Beautiful Table uses pixel widths only. Percentages and relative widths are intentionally not supported, so tables can be narrower or wider than the editor viewport.
 
-- Copy over `main.js`, `styles.css`, `manifest.json` to your vault `VaultFolder/.obsidian/plugins/your-plugin-id/`.
+When a styled table is wider than the editor or reading pane, Beautiful Table keeps the table at its calculated width and adds horizontal scrolling around that table.
 
-## Improve code quality with eslint
-- [ESLint](https://eslint.org/) is a tool that analyzes your code to quickly find problems. You can run ESLint against your plugin to find common bugs and ways to improve your code. 
-- This project already has eslint preconfigured, you can invoke a check by running`npm run lint`
-- Together with a custom eslint [plugin](https://github.com/obsidianmd/eslint-plugin) for Obsidan specific code guidelines.
-- A GitHub action is preconfigured to automatically lint every commit on all branches.
+Short tables do not expose horizontal scrolling. The scroll container stays inert unless the calculated table width or the rendered scroll area is actually wider than the current editor or reading pane, so compact tables should feel the same as normal Obsidian tables.
 
-## Funding URL
+The available width is measured from the narrowest effective visible ancestor around the table. In Live Preview this handles both normal and readable-line-length layouts; in Reading Mode it uses the preview pane constraints. This keeps very wide tables scrollable without letting wider outer DOM wrappers hide small overflows.
 
-You can include funding URLs where people who use your plugin can financially support it.
+### Initial Widths
 
-The simple way is to set the `fundingUrl` field to your link in your `manifest.json` file:
+The first time a table is selected, Beautiful Table calculates initial column widths from the current table content. After that, widths stay stable.
 
-```json
-{
-    "fundingUrl": "https://buymeacoffee.com"
-}
+Adding or removing columns does not automatically recalculate all existing widths, so carefully adjusted tables will not unexpectedly shift.
+
+### Reset Widths
+
+Use **Reset current table** to recalculate widths from the current table content. The recalculated values are written back into the column width inputs so you can continue adjusting them manually.
+
+The reset algorithm uses a mixed strategy:
+
+- Measures Chinese/full-width characters as wider than ASCII characters
+- Finds unbreakable atoms such as words, numbers, code fragments, paths, and URLs
+- Gives every column a minimum usable width
+- Distributes remaining space by content volume, uniqueness, and column importance
+- Prevents a single column from taking too much width
+- Smooths extreme neighboring column differences for a more balanced look
+
+## Column Reordering
+
+Columns can be reordered directly from the sidebar:
+
+1. Long-press a column row in the sidebar.
+2. Drag it to the target position.
+3. Release to move that Markdown table column.
+
+The sidebar shows a live reorder animation while dragging. Inputs and icon buttons inside the column row still behave normally and do not start dragging.
+
+When a column is moved:
+
+- The Markdown table source is updated.
+- Column widths move with the column.
+- Horizontal and vertical alignment move with the column.
+- Header labels in the sidebar stay based on column index internally, so duplicate header names are safe.
+- Escaped pipes and code-span pipes are handled when parsing table rows.
+
+## Table Style Options
+
+### Header Row
+
+When enabled, the first row is displayed with header styling. When disabled, the first row uses normal cell styling.
+
+If a table has repeated or long header labels, the sidebar still uses the internal column index for storage. Header text is only used as a display label.
+
+### Zebra Striping
+
+Zebra striping applies alternating row backgrounds. When header row mode is disabled, striping starts in a way that feels natural for a table without a separate header.
+
+### Compact Spacing
+
+Compact spacing uses tighter cell padding. It is enabled by default for new tables, but can be toggled per table.
+
+### Alignment
+
+Each column can be aligned horizontally and vertically:
+
+- Horizontal: left, center, right
+- Vertical: top, middle, bottom
+
+The default alignment is left and top.
+
+### Rounded Corners
+
+Corner radius can be adjusted from the sidebar. The default is configured in plugin settings.
+
+## Settings
+
+Open **Settings → Beautiful Table** to configure defaults for new tables:
+
+- Interface language
+- Formula optimization for formulas inside tables
+- Default header row behavior
+- Default zebra striping
+- Default compact spacing
+- Default corner radius
+
+Per-table changes override these defaults.
+
+Formula optimization is enabled by default. It normalizes table-cell formula line breaks, repairs broken rendered formula markup, and helps automatic column width measurement use the rendered formula size instead of raw TeX source length.
+
+## Internationalization
+
+The plugin currently includes:
+
+- Chinese (`zh`)
+- English (`en`)
+
+Interface language affects the settings page and table sidebar.
+
+## Privacy
+
+Beautiful Table works locally inside Obsidian.
+
+- No network requests
+- No telemetry
+- No remote services
+- No vault content is sent anywhere
+
+Table style settings are saved through Obsidian plugin data.
+
+## Installation for Development
+
+1. Clone this repository.
+2. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+3. Build the plugin:
+
+   ```bash
+   npm run build
+   ```
+
+4. Copy the release files to your vault plugin folder:
+
+   ```text
+   <Vault>/.obsidian/plugins/beautiful-table/
+   ```
+
+   Required files:
+
+   - `main.js`
+   - `manifest.json`
+   - `styles.css`
+
+5. Reload Obsidian and enable **Beautiful Table** in **Settings → Community plugins**.
+
+## Development Commands
+
+```bash
+npm run dev
 ```
 
-If you have multiple URLs, you can also do:
+Starts esbuild in watch mode.
 
-```json
-{
-    "fundingUrl": {
-        "Buy Me a Coffee": "https://buymeacoffee.com",
-        "GitHub Sponsor": "https://github.com/sponsors",
-        "Patreon": "https://www.patreon.com/"
-    }
-}
+```bash
+npm run build
 ```
 
-## API Documentation
+Runs TypeScript checks and creates a production bundle.
 
-See https://docs.obsidian.md
+```bash
+npm test
+```
+
+Runs the Vitest unit and integration suite.
+
+```bash
+npm run test:e2e
+```
+
+Runs the lightweight Playwright browser layout checks.
+
+```bash
+npm run test:all
+```
+
+Runs Vitest followed by the Playwright E2E checks.
+
+For real Obsidian behavior that cannot be fully covered by JSDOM or browser
+fixtures, use `docs/manual-regression-checklist.md` before release.
+
+```bash
+npm run lint
+```
+
+Runs ESLint.
+
+## Project Structure
+
+```text
+src/
+  main.ts             Plugin entry point
+  core/               Table controller, binding store, selection state, style store
+  identity/           Stable table identity resolution and migration
+  markdown/           Markdown table parsing and formula normalization
+  modes/              Reading Mode and Live Preview binding
+  plugin/             Settings, defaults, settings tab
+  rendering/          Rendered table interactions and math repair
+  shared/             Shared helpers such as i18n
+  styles/             DOM style application and column width algorithm
+  ui/                 Table sidebar UI
+test/
+  unit/               Pure and DOM-light regression tests
+  integration/        Mode/controller lifecycle regression tests
+docs/
+  column-widths.md               Column width measurement lifecycle and test index
+  css-maintenance.md              CSS layering, dangerous rules, manual regression checklist
+  table-math-normalization.md     Table formula normalization behavior
+  testing-and-identity-flows.md   Test coverage and identity flow notes
+styles.css            Table and sidebar styles
+manifest.json         Obsidian plugin manifest
+```
+
+## Compatibility Notes
+
+- Built for Obsidian `0.15.0` and newer.
+- The plugin is not marked desktop-only.
+- Live Preview support depends on Obsidian's rendered Markdown table DOM.
+- Source Mode is not styled as a rendered table because it displays raw Markdown text.
+
+## Release Checklist
+
+1. Update `version` in `manifest.json`.
+2. Update `versions.json` with the same version and minimum Obsidian version.
+3. Run `npm run build`.
+4. Create a GitHub release using the exact version number as the tag.
+5. Upload these release assets:
+   - `manifest.json`
+   - `main.js`
+   - `styles.css`
+
+## License
+
+This project uses the license declared in `package.json`.

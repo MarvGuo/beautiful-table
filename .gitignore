@@ -15,6 +15,11 @@ main.js
 # Exclude sourcemaps
 *.map
 
+# Test artifacts
+output/
+playwright-report/
+test-results/
+
 # obsidian
 data.json
 

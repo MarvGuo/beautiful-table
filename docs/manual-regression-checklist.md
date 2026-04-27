@@ -1,0 +1,88 @@
+# Beautiful Table 手动回归清单
+
+这份清单用于补足自动测试覆盖不到的真实 Obsidian 行为，尤其是 Live Preview 原生表格拖拽、撤销历史、DOM 重建和视觉边框对齐。
+
+建议在发布前、改动 `src/core` / `src/styles` / `styles.css` 后，至少跑一遍核心清单。
+
+## 准备
+
+1. 执行自动测试：
+
+   ```bash
+   npm run test:all
+   npm run build
+   ```
+
+2. 同步插件文件到测试 vault：
+
+   ```bash
+   cp main.js manifest.json styles.css "<Vault>/.obsidian/plugins/beautiful-table/"
+   ```
+
+3. 在 Obsidian 中 reload app 或重新启用插件。
+4. 打开包含多张表格、宽表、公式表格和空单元格小表的测试文档。
+5. 确认插件设置中的 debug logging 默认关闭；只有定位问题时才打开。
+
+## 核心清单
+
+### 1. Live Preview 原生列拖拽
+
+- [ ] 用 Obsidian 原生 table handle 交换 `Notes` / `Priority`。
+- [ ] 交换后 `Notes` 的宽列宽跟随 `Notes` 内容移动。
+- [ ] 交换后 `Priority` 的窄列宽跟随 `Priority` 内容移动。
+- [ ] 控制台没有持续刷普通 bind 日志。
+- [ ] 切到 Reading Mode 后列顺序和列宽一致。
+- [ ] 再切回 Live Preview 后列顺序和列宽仍一致。
+
+### 2. 连续拖拽与撤销
+
+- [ ] 连续交换同两列两次，列宽不会逐步漂移。
+- [ ] 连续交换三次不同列，列宽仍跟随列本身。
+- [ ] 连续按 undo，源码列顺序、DOM 顺序、列宽都同步回退。
+- [ ] redo 后列宽再次跟随 redo 后的列顺序。
+- [ ] undo / redo 后不需要额外失焦才能进入编辑器历史。
+- [ ] 不点击正文、不失焦，连续交换 5 次后立刻按 undo，可以撤销最近一次列交换。
+
+### 3. 宽表横向滚动
+
+- [ ] 宽表只在需要时出现横向滚动。
+- [ ] 开启限制行宽后，略微超出可视宽度的表格会出现横向滚动。
+- [ ] 开启限制行宽后，表格最右边框完整可见，不被 Live Preview padding / margin 裁掉。
+- [ ] 宽表滚动时 active table shadow 不被裁掉。
+- [ ] Live Preview 下 `.table-wrapper` 仍直接包住 `table`。
+- [ ] 原生拖拽目标边框不偏移、不被 scroll container 截断。
+- [ ] Reading Mode 下宽表滚动容器不产生额外上下空白。
+
+### 4. 小表与空单元格
+
+- [ ] `A1/B1 + 空行` 小表保持紧凑，不被拉满页面。
+- [ ] 分别编辑 header 两格和 body 两个空单元格，列宽不跳。
+- [ ] 点击行 / 列 handle 后，列宽不会因为 transient class 被刷新。
+
+### 5. MathJax / 公式表格
+
+- [ ] 空单元格输入公式，MathJax 渲染完成后列宽能自动扩宽。
+- [ ] 对公式列连续 reset，多次结果稳定，不越点越宽。
+- [ ] 左 / 中 / 右对齐公式列时，公式整体位置跟随列对齐。
+- [ ] MathJax 内部矩阵 / 对齐结构没有被插件强制改坏。
+
+### 6. 文档与表格身份
+
+- [ ] `A → B → A` 切换文档后，原表样式不丢。
+- [ ] 在表格前插入新表，后面的旧表样式不串。
+- [ ] 删除旧表再插入新表，新表不继承旧表样式。
+- [ ] 剪切 / 粘贴移动表格后，样式跟随原表。
+- [ ] 两张相同内容表格并存时，删除 / 粘回不会串绑样式。
+
+## 建议记录
+
+如果发现问题，优先记录：
+
+- Obsidian 版本
+- 操作模式：Live Preview 或 Reading Mode
+- 表格源码片段
+- 操作步骤
+- debug logging 打开后的 `domSignatures` / `sourceSignatures` / `columnOrderChange`
+- 对 undo 问题，用 `console.log("===BEFORE UNDO===")` 和 `console.log("===AFTER UNDO===")` 包住一次 `Cmd+Z`，不要点击正文或切换焦点
+- 成功路径通常应看到 `bind:column-order-change`、`native-commit:source-already-matches`、`style-remap:applied`、`bind:end result:"column-order-changed"`
+- 失败前后的截图或录屏
