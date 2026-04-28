@@ -1,11 +1,23 @@
 import {expect, test} from "@playwright/test";
+import * as esbuild from "esbuild";
 import {readFile} from "node:fs/promises";
 import {join} from "node:path";
 
 let beautifulTableCss = "";
+let columnWidthBundle = "";
 
 test.beforeAll(async () => {
 	beautifulTableCss = await readFile(join(process.cwd(), "styles.css"), "utf8");
+	const bundledColumnWidths = await esbuild.build({
+		bundle: true,
+		entryPoints: [join(process.cwd(), "src/styles/column-widths.ts")],
+		format: "iife",
+		globalName: "BeautifulTableColumnWidths",
+		platform: "browser",
+		target: "es2018",
+		write: false,
+	});
+	columnWidthBundle = bundledColumnWidths.outputFiles[0]?.text ?? "";
 });
 
 function buildDocument(body: string): string {
@@ -295,5 +307,256 @@ test.describe("Beautiful Table browser layout", () => {
 			routeLog: ["consumed-by-native-table"],
 			nativeTableSelectionActive: true,
 		});
+	});
+
+	test("wraps narrow text cells while preserving fixed inline content overflow", async ({page}) => {
+		const cases = [
+			{
+				key: "space text",
+				content: "Senior engineer team lead",
+			},
+			{
+				key: "cjk text",
+				content: "这是一段比较长的中文内容",
+			},
+			{
+				key: "long token",
+				content: "Supercalifragilisticexpialidocious",
+			},
+			{
+				key: "underscore token",
+				content: "sample_name_with_many_parts",
+			},
+			{
+				key: "math inline block",
+				content: `<mjx-container class="MathJax" style="display: inline-block; min-width: 130px;">x = a_long_formula</mjx-container>`,
+			},
+		];
+
+		await page.setContent(buildDocument(`
+			<div class="markdown-source-view mod-cm6">
+				<div class="cm-table-widget">
+					<table class="beautiful-table-native is-beautiful-compact" style="table-layout: fixed; width: ${cases.length * 72}px; min-width: ${cases.length * 72}px; max-width: none;">
+						<colgroup data-beautiful-generated="true">
+							${cases.map(() => `<col style="width: 72px">`).join("")}
+						</colgroup>
+						<thead>
+							<tr>
+								${cases.map(({key}) => `<th><span class="table-cell-wrapper">${key}</span></th>`).join("")}
+							</tr>
+						</thead>
+						<tbody>
+							<tr>
+								${cases.map(({content}) => `<td><span class="table-cell-wrapper">${content}</span></td>`).join("")}
+							</tr>
+						</tbody>
+					</table>
+				</div>
+			</div>
+		`));
+
+		const metrics = await page.locator("tbody td").evaluateAll((cells) =>
+			cells.map((cell, index) => {
+				const wrapper = cell.querySelector<HTMLElement>(".table-cell-wrapper");
+				const target = wrapper ?? cell;
+				const header = cell.closest("table")?.querySelectorAll("th")[index];
+				const cellRect = cell.getBoundingClientRect();
+				const targetRect = target.getBoundingClientRect();
+				return {
+					key: header?.textContent?.trim(),
+					cellWidth: Math.round(cellRect.width),
+					contentWidth: Math.round(targetRect.width),
+					contentHeight: Math.round(targetRect.height),
+					rightOverflowPx: Math.max(0, Math.round(targetRect.right - cellRect.right)),
+					wraps: targetRect.height > 24,
+					overflows: targetRect.right > cellRect.right + 1,
+				};
+			}),
+		);
+
+		expect(metrics).toEqual([
+			expect.objectContaining({
+				key: "space text",
+				wraps: true,
+				overflows: false,
+			}),
+			expect.objectContaining({
+				key: "cjk text",
+				wraps: true,
+				overflows: false,
+			}),
+			expect.objectContaining({
+				key: "long token",
+				wraps: true,
+				overflows: false,
+			}),
+			expect.objectContaining({
+				key: "underscore token",
+				wraps: true,
+				overflows: false,
+			}),
+			expect.objectContaining({
+				key: "math inline block",
+				wraps: false,
+				overflows: true,
+			}),
+		]);
+		expect(
+			metrics.filter((metric) => metric.overflows).map((metric) => metric.key),
+		).toEqual(["math inline block"]);
+	});
+
+	test("wraps live-preview cell editor text inside narrow table cells", async ({page}) => {
+		await page.setContent(buildDocument(`
+			<style>
+				.cm-editor { display: flex; }
+				.cm-scroller { display: flex; overflow-x: auto; overflow-y: hidden; width: 100%; }
+				.cm-content { display: block; width: max-content; }
+				.cm-line { white-space: break-spaces; overflow-wrap: normal; word-break: normal; }
+			</style>
+			<div class="markdown-source-view mod-cm6">
+				<div class="cm-table-widget">
+					<table class="beautiful-table-native is-beautiful-compact" style="table-layout: fixed; width: 72px; min-width: 72px; max-width: none;">
+						<colgroup data-beautiful-generated="true">
+							<col style="width: 72px">
+						</colgroup>
+						<tbody>
+							<tr>
+								<td>
+									<div class="table-cell-wrapper">
+										<div class="cm-s-obsidian mod-cm6 node-insert-event is-live-preview">
+											<div class="cm-editor">
+												<div class="cm-scroller">
+													<div class="cm-content cm-lineWrapping">
+														<div class="cm-active cm-line">Supercalifragilisticexpialidocious</div>
+													</div>
+												</div>
+											</div>
+										</div>
+									</div>
+								</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+			</div>
+		`));
+
+		const metrics = await page.locator(".table-cell-wrapper .cm-scroller").evaluate((scroller) => {
+			const line = scroller.querySelector<HTMLElement>(".cm-line");
+			const lineRect = line?.getBoundingClientRect();
+			const lineStyle = line ? getComputedStyle(line) : null;
+			return {
+				scrollerClientWidth: scroller.clientWidth,
+				scrollerScrollWidth: scroller.scrollWidth,
+				lineWidth: Math.round(lineRect?.width ?? 0),
+				lineHeight: Math.round(lineRect?.height ?? 0),
+				lineOverflowWrap: lineStyle?.overflowWrap,
+				lineWhiteSpace: lineStyle?.whiteSpace,
+				clipped: scroller.scrollWidth > scroller.clientWidth,
+			};
+		});
+
+		expect(metrics).toEqual(
+			expect.objectContaining({
+				lineOverflowWrap: "anywhere",
+				lineWhiteSpace: "break-spaces",
+				clipped: false,
+			}),
+		);
+		expect(metrics.lineHeight).toBeGreaterThan(24);
+		expect(metrics.lineWidth).toBeLessThanOrEqual(metrics.scrollerClientWidth);
+	});
+
+	test("keeps responsive image reset widths useful and stable", async ({page}) => {
+		const imageSource =
+			"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='960' height='420' viewBox='0 0 960 420'%3E%3Cdefs%3E%3ClinearGradient id='sky' x1='0' x2='1' y1='0' y2='1'%3E%3Cstop stop-color='%238ec5ff'/%3E%3Cstop offset='1' stop-color='%23f9d29d'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='960' height='420' fill='url(%23sky)'/%3E%3Ccircle cx='780' cy='90' r='52' fill='%23fff3bf'/%3E%3Cpath d='M0 290 C190 230 330 350 510 280 C690 210 780 300 960 235 L960 420 L0 420 Z' fill='%233b82f6' fill-opacity='0.7'/%3E%3Cpath d='M0 335 C170 305 330 365 520 330 C710 295 810 350 960 315 L960 420 L0 420 Z' fill='%231e40af' fill-opacity='0.55'/%3E%3C/svg%3E";
+
+		await page.setContent(buildDocument(`
+			<style>
+				#responsive-image-reset .cm-content { width: 640px; }
+				#responsive-image-reset .cm-table-widget { width: 640px; }
+				#responsive-image-reset img { max-width: 100%; height: auto; }
+			</style>
+			<div id="responsive-image-reset" class="markdown-source-view mod-cm6">
+				<div class="cm-content">
+					<div class="cm-table-widget markdown-rendered">
+						<table class="beautiful-table-native">
+							<thead>
+								<tr>
+									<th><span class="table-cell-wrapper">A1</span></th>
+									<th><span class="table-cell-wrapper">B1</span></th>
+									<th><span class="table-cell-wrapper"></span></th>
+								</tr>
+							</thead>
+							<tbody>
+								<tr>
+									<td><span class="table-cell-wrapper"></span></td>
+									<td><span class="table-cell-wrapper"><img alt="描述" src="${imageSource}"></span></td>
+									<td><span class="table-cell-wrapper"></span></td>
+								</tr>
+								<tr>
+									<td><span class="table-cell-wrapper"></span></td>
+									<td><span class="table-cell-wrapper"></span></td>
+									<td><span class="table-cell-wrapper"></span></td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		`));
+		await page.addScriptTag({content: columnWidthBundle});
+
+		const resetMetrics = await page.locator("#responsive-image-reset table").evaluate((table) => {
+			const columnWidthApi = (window as unknown as {
+				BeautifulTableColumnWidths: {
+					buildBestFitColumnWidths: (tableElement: HTMLTableElement) => string[];
+				};
+			}).BeautifulTableColumnWidths;
+			const tableElement = table as HTMLTableElement;
+			const parseWidths = (widths: string[]) =>
+				widths.map((width) => Number.parseFloat(width));
+			const applyWidths = (widths: string[]) => {
+				tableElement.querySelector("colgroup")?.remove();
+				const colgroup = document.createElement("colgroup");
+				colgroup.dataset.beautifulGenerated = "true";
+				for (const width of widths) {
+					const column = document.createElement("col");
+					column.style.width = width;
+					colgroup.append(column);
+				}
+				tableElement.prepend(colgroup);
+				const totalWidth = parseWidths(widths).reduce((total, width) => total + width, 0);
+				tableElement.style.tableLayout = "fixed";
+				tableElement.style.width = `${totalWidth}px`;
+				tableElement.style.minWidth = `${totalWidth}px`;
+				tableElement.style.maxWidth = "none";
+			};
+
+			const firstWidths = columnWidthApi.buildBestFitColumnWidths(tableElement);
+			applyWidths(firstWidths);
+			const secondWidths = columnWidthApi.buildBestFitColumnWidths(tableElement);
+			applyWidths(secondWidths);
+			const image = tableElement.querySelector("img") as HTMLImageElement;
+			const cells = Array.from(tableElement.tHead?.rows[0]?.cells ?? []);
+
+			return {
+				firstWidths: parseWidths(firstWidths),
+				secondWidths: parseWidths(secondWidths),
+				headerCellWidths: cells.map((cell) =>
+					Math.round(cell.getBoundingClientRect().width),
+				),
+				imageWidth: Math.round(image.getBoundingClientRect().width),
+				tableWidth: Math.round(tableElement.getBoundingClientRect().width),
+			};
+		});
+
+		expect(resetMetrics.secondWidths).toEqual(resetMetrics.firstWidths);
+		expect(resetMetrics.firstWidths[1]).toBeGreaterThan(150);
+		expect(resetMetrics.firstWidths[1]).toBeLessThan(230);
+		expect(resetMetrics.firstWidths[1]).toBeGreaterThan(resetMetrics.firstWidths[0] ?? 0);
+		expect(resetMetrics.firstWidths[1]).toBeGreaterThan(resetMetrics.firstWidths[2] ?? 0);
+		expect(resetMetrics.imageWidth).toBeLessThanOrEqual(resetMetrics.headerCellWidths[1] ?? 0);
 	});
 });

@@ -1,4 +1,5 @@
 let intrinsicMeasureHost: HTMLDivElement | null = null;
+const RESPONSIVE_EMBEDDED_CONTENT_WIDTH_HINT_PX = 180;
 
 export function measureMathContentWidth(cell: HTMLTableCellElement): number {
 	const mathElements = Array.from(
@@ -23,18 +24,36 @@ export function measureEmbeddedContentWidth(cell: HTMLTableCellElement): number 
 	).filter((element) => element.closest("mjx-container, .math") === null);
 
 	const measuredWidthsPx = embeddedElements
-		.map((element) => {
-			const rectWidthPx = element.getBoundingClientRect().width;
-			const attributeWidthPx = Number.parseFloat(element.getAttribute("width") ?? "");
-
-			return Math.max(
-				Number.isFinite(rectWidthPx) ? rectWidthPx : 0,
-				Number.isFinite(attributeWidthPx) ? attributeWidthPx : 0,
-			);
-		})
+		.map((element) => getExplicitEmbeddedContentWidth(element))
 		.filter((width) => width > 0);
 
 	return measuredWidthsPx.length > 0 ? Math.max(...measuredWidthsPx) : 0;
+}
+
+export function measureResponsiveEmbeddedContentWidth(
+	cell: HTMLTableCellElement,
+): number {
+	const hasResponsiveEmbeddedElement = Array.from(
+		cell.querySelectorAll<HTMLElement>("img, svg, canvas, video, iframe"),
+	).some(
+		(element) =>
+			element.closest("mjx-container, .math") === null &&
+			getExplicitEmbeddedContentWidth(element) <= 0,
+	);
+
+	return hasResponsiveEmbeddedElement ? RESPONSIVE_EMBEDDED_CONTENT_WIDTH_HINT_PX : 0;
+}
+
+function getExplicitEmbeddedContentWidth(element: HTMLElement): number {
+	const attributeWidthPx = Number.parseFloat(element.getAttribute("width") ?? "");
+	if (Number.isFinite(attributeWidthPx) && attributeWidthPx > 0) {
+		return attributeWidthPx;
+	}
+
+	return Math.max(
+		parseIntrinsicCssLength(element.style.width, element),
+		parseIntrinsicCssLength(element.style.minWidth, element),
+	);
 }
 
 function measureMathElementWidth(element: HTMLElement): number {

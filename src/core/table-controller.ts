@@ -809,6 +809,9 @@ export class BeautifulTableController {
 	refreshSidebarView(): void {
 		const leaf = this.app.workspace.getLeavesOfType(BEAUTIFUL_TABLE_STYLE_VIEW_TYPE)[0];
 		if (leaf?.view instanceof BeautifulTableStyleView) {
+			if (leaf.view.hasFocusedInteractiveControl()) {
+				return;
+			}
 			leaf.view.render();
 		}
 	}

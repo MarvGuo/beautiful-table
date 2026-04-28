@@ -154,6 +154,8 @@
 
 - 普通单元格 padding 使用 `--beautiful-table-cell-padding`。
 - 紧凑单元格 padding 使用 `--beautiful-table-compact-cell-padding`。
+- 普通文本应通过 `overflow-wrap: anywhere` 在窄列内断行；Live Preview 单元格编辑态里的嵌套 CodeMirror 节点也要继承这套窄作用域规则，避免点击编辑后长 token 回到单行横向裁切。
+- 不要把换行规则套成强制影响 MathJax 内部结构的全后代规则。
 - 水平对齐不能写成全后代继承，例如不要恢复：
 
 ```css
@@ -200,6 +202,10 @@ td[data-beautiful-horizontal-align] * {
 - 这部分相对低风险，但会影响交互手感。
 - 修改拖拽相关类时，要测试长按拖动列配置。
 - 不要让 input / button 触发拖拽。
+- 列宽上下步进按钮默认隐藏，只在 `(pointer: coarse)` 触屏指针环境显示；不要用 JS 平台判断替代这个 CSS 能力判断。
+- 中窄侧栏下，列宽 input 和对齐 / 步进控件保持同一行，整组控件靠右，并把 input 控制在较短宽度；桌面端不要为隐藏的步进按钮预留列，避免比最窄档大一级时标签空间被挤掉。
+- 最窄侧栏下，列宽 input 和对齐 / 步进控件保持同一行；input 可以收缩，但不要重新设回 `grid-column: 1 / -1`。
+- 窄侧栏下，标记为 `.beautiful-table-sidebar-table-style-toggle` 的普通 toggle 设置保持标题左、控件右；卡片保留接近 slider 设置的高度，标题最多显示两行。
 
 ### 9. Renderer fallback styles
 
@@ -318,7 +324,12 @@ npm run build
 - 间距 token 集中管理。
 - renderer fallback 在非 Obsidian 标准 scope 下仍保留基础表格、单元格、compact、header 契约。
 - compact、header、border edge、Live Preview active shadow 和圆角已提升为第 7 层通用状态规则，同时继续覆盖 renderer fallback 表格。
+- 窄列普通文本会在单元格内换行，长英文和下划线 token 不应直接顶出格子；Live Preview 单元格编辑态也应保持同样换行行为；MathJax-like inline-block 等固定内容仍可保持自身溢出。
 - MathJax 对齐不污染内部节点。
+- 列宽 step buttons 默认隐藏，并在 coarse pointer 设备上显示。
+- 中窄侧栏下列宽 input 使用 `minmax(72px, 96px)`，整组控件靠右；桌面端只预留两个对齐按钮列，触屏 coarse pointer 才预留四个按钮列。
+- 最窄侧栏下列宽 input 与控件保持同排，避免列宽卡片被拆成两行。
+- 窄侧栏下普通 toggle 设置保持内联布局，标题最多两行，列宽行和 slider 不套用该规则。
 
 相关集成测试：
 
@@ -404,6 +415,22 @@ npm run build
 - reset 宽度不会越点越宽。
 - 列居中时，公式整体居中。
 - `aligned` 内部等号对齐不被破坏。
+
+### 图片表格
+
+```md
+| A1  | B1                                                      |     |
+| --- | ------------------------------------------------------- | --- |
+|     | ![描述](https://pic0.sucaisucai.com/11/50/11050520_2.jpg) |     |
+|     |                                                         |     |
+```
+
+检查：
+
+- 连续 reset 不会让图片列越点越宽。
+- 点击图片链接进入 Live Preview 单元格编辑态时，列宽不会从小逐步撑大。
+- 有显式 `width` attribute 或 inline `style.width` 的媒体仍可作为 fixed content demand。
+- 没有显式宽度的响应式图片会得到稳定 soft width hint；reset 后图片列应有基本预览宽度，而不是只按短表头算到很窄。
 
 ## 下一步收敛建议
 

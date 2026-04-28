@@ -3,6 +3,7 @@
 import {describe, expect, it, vi, beforeAll, beforeEach, afterEach} from "vitest";
 import {MarkdownView, Notice, TFile, WorkspaceLeaf, type Component} from "obsidian";
 import {BeautifulTableController} from "../../src/core/table-controller";
+import BeautifulTablePlugin from "../../src/main";
 import {
 	buildLegacyTableKey,
 	buildTableKey as buildPrimaryTableKey,
@@ -333,6 +334,102 @@ function createMathControllerHost(
 			...options.settings,
 		}),
 		saveData: vi.fn(async () => undefined),
+	};
+}
+
+type SidebarWidthInputHarness = {
+	plugin: BeautifulTablePlugin;
+	sidebarLeaf: WorkspaceLeaf;
+	sidebarView: BeautifulTableStyleView;
+	selection: ReturnType<BeautifulTableController["createTableSelection"]>;
+	inputs: HTMLInputElement[];
+	workspaceListeners: Map<string, (payload?: unknown) => void>;
+};
+
+async function createSidebarWidthInputHarness(
+	options: {
+		columnCount?: number;
+		initialWidths?: string[];
+	} = {},
+): Promise<SidebarWidthInputHarness> {
+	const workspaceListeners = new Map<string, (payload?: unknown) => void>();
+	const activeView = new MarkdownView();
+	vi.spyOn(activeView, "getMode").mockReturnValue("source");
+	const file = createFile("Beautiful Table.md");
+	activeView.file = file;
+	const sidebarLeaf = new WorkspaceLeaf();
+	const app = {
+		workspace: {
+			on: vi.fn((eventName: string, callback: (payload?: unknown) => void) => {
+				workspaceListeners.set(eventName, callback);
+				return () => undefined;
+			}),
+			getActiveViewOfType: () => activeView,
+			getLeavesOfType: () => [sidebarLeaf],
+			getRightLeaf: () => null,
+			revealLeaf: vi.fn(async () => undefined),
+		},
+		vault: {
+			getAbstractFileByPath: () => null,
+			read: async () => "",
+			modify: async () => undefined,
+		},
+		metadataCache: {
+			getFileCache: () => null,
+		},
+	};
+	const plugin = new BeautifulTablePlugin(app as never);
+	const sidebarView = new BeautifulTableStyleView(sidebarLeaf, plugin.controller);
+	sidebarLeaf.view = sidebarView;
+	document.body.append(sidebarView.contentEl);
+	(plugin as unknown as {loadData: () => Promise<unknown>}).loadData = async () => ({
+		language: "zh",
+		defaultStyle: DEFAULT_TABLE_STYLE,
+		tableStyles: {},
+		tableStylesById: {},
+		tableIdentityRecords: [],
+	});
+	(plugin as unknown as {saveData: () => Promise<void>}).saveData = async () => undefined;
+	(plugin as unknown as {registerView: () => void}).registerView = () => undefined;
+	(plugin as unknown as {registerEditorExtension: () => void}).registerEditorExtension =
+		() => undefined;
+
+	await plugin.onload();
+
+	const table = createTable(options.columnCount ?? 2);
+	document.body.append(table);
+	const selection = plugin.controller.createTableSelection(
+		file.path,
+		0,
+		4,
+		options.columnCount ?? 2,
+		table,
+	);
+	plugin.controller.bindTableElement(createDomEventOwner(), table, {
+		...selection,
+		element: table,
+		mode: "live-preview",
+	});
+	await plugin.controller.selectTable(selection, {focusSidebar: false});
+
+	for (const [columnIndex, width] of (options.initialWidths ?? []).entries()) {
+		await plugin.controller.updateColumnWidth(selection.stableId, columnIndex, width);
+	}
+
+	const inputs = Array.from(
+		sidebarView.contentEl.querySelectorAll<HTMLInputElement>(
+			".beautiful-table-sidebar-column-setting input",
+		),
+	);
+	expect(inputs).toHaveLength(options.columnCount ?? 2);
+
+	return {
+		plugin,
+		sidebarLeaf,
+		sidebarView,
+		selection,
+		inputs,
+		workspaceListeners,
 	};
 }
 
@@ -681,6 +778,208 @@ describe("table controller integration", () => {
 			expect(setViewState).toHaveBeenCalledTimes(1);
 			expect(revealLeaf).toHaveBeenCalledTimes(1);
 			expect(Notice.notices).toEqual([]);
+		});
+
+		it("keeps focused column width inputs mounted when the sidebar leaf becomes active", async () => {
+			const {sidebarLeaf, inputs, workspaceListeners} =
+				await createSidebarWidthInputHarness();
+			const input = inputs[0];
+			input.focus();
+
+			workspaceListeners.get("active-leaf-change")?.(sidebarLeaf);
+
+			expect(input.isConnected).toBe(true);
+			expect(document.activeElement).toBe(input);
+		});
+
+		it("marks only simple toggle settings as compact inline sidebar rows", async () => {
+			const {sidebarView} = await createSidebarWidthInputHarness();
+
+			const inlineSettings = Array.from(
+				sidebarView.contentEl.querySelectorAll<HTMLElement>(
+					".beautiful-table-sidebar-table-style-toggle",
+				),
+			);
+			const columnSettings = Array.from(
+				sidebarView.contentEl.querySelectorAll<HTMLElement>(
+					".beautiful-table-sidebar-column-setting",
+				),
+			);
+
+			expect(inlineSettings).toHaveLength(4);
+			expect(
+				inlineSettings.map((setting) =>
+					setting.querySelector(".setting-item-name")?.textContent,
+				),
+			).toEqual([
+				"第一行作为标题行",
+				"第一列作为标题列",
+				"斑马纹行",
+				"紧凑间距",
+			]);
+			expect(
+				columnSettings.some((setting) =>
+					setting.classList.contains("beautiful-table-sidebar-table-style-toggle"),
+				),
+			).toBe(false);
+		});
+
+		it("defers column width input commits until the field loses focus", async () => {
+			const {plugin, selection, inputs} = await createSidebarWidthInputHarness({
+				initialWidths: ["100"],
+			});
+			const updateColumnWidth = vi.spyOn(plugin.controller, "updateColumnWidth");
+			const input = inputs[0];
+			expect(input.value).toBe("100");
+
+			input.focus();
+			input.value = "10";
+			input.dispatchEvent(new Event("input", {bubbles: true}));
+			await Promise.resolve();
+
+			expect(updateColumnWidth).not.toHaveBeenCalled();
+			expect(
+				plugin.controller.getResolvedStyle(selection.stableId).columnWidths[0],
+			).toBe("100px");
+			expect(input.isConnected).toBe(true);
+
+			input.value = "80";
+			input.dispatchEvent(new Event("input", {bubbles: true}));
+			input.blur();
+			await Promise.resolve();
+
+			expect(updateColumnWidth).toHaveBeenCalledTimes(1);
+			expect(updateColumnWidth).toHaveBeenCalledWith(
+				selection.stableId,
+				0,
+				"80",
+			);
+			expect(
+				plugin.controller.getResolvedStyle(selection.stableId).columnWidths[0],
+			).toBe("80px");
+		});
+
+		it("commits column width immediately when stepping with arrow keys", async () => {
+			const {plugin, selection, inputs} = await createSidebarWidthInputHarness({
+				initialWidths: ["100"],
+			});
+			const updateColumnWidth = vi.spyOn(plugin.controller, "updateColumnWidth");
+			const input = inputs[0];
+			expect(input.value).toBe("100");
+
+			input.focus();
+			input.value = "110";
+			input.dispatchEvent(new KeyboardEvent("keyup", {
+				bubbles: true,
+				key: "ArrowUp",
+			}));
+			await Promise.resolve();
+
+			expect(updateColumnWidth).toHaveBeenCalledTimes(1);
+			expect(updateColumnWidth).toHaveBeenCalledWith(
+				selection.stableId,
+				0,
+				"110",
+			);
+			expect(
+				plugin.controller.getResolvedStyle(selection.stableId).columnWidths[0],
+			).toBe("110px");
+			expect(input.isConnected).toBe(true);
+			expect(document.activeElement).toBe(input);
+		});
+
+		it("restores the last committed column width when pressing Escape", async () => {
+			const {plugin, selection, inputs} = await createSidebarWidthInputHarness({
+				initialWidths: ["100"],
+			});
+			const updateColumnWidth = vi.spyOn(plugin.controller, "updateColumnWidth");
+			const input = inputs[0];
+
+			input.focus();
+			input.value = "80";
+			input.dispatchEvent(new Event("input", {bubbles: true}));
+			input.dispatchEvent(new KeyboardEvent("keydown", {
+				bubbles: true,
+				key: "Escape",
+			}));
+			await Promise.resolve();
+
+			expect(updateColumnWidth).not.toHaveBeenCalled();
+			expect(input.value).toBe("100");
+			expect(
+				plugin.controller.getResolvedStyle(selection.stableId).columnWidths[0],
+			).toBe("100px");
+		});
+
+		it("commits column width once when pressing Enter", async () => {
+			const {plugin, selection, inputs} = await createSidebarWidthInputHarness({
+				initialWidths: ["100"],
+			});
+			const updateColumnWidth = vi.spyOn(plugin.controller, "updateColumnWidth");
+			const input = inputs[0];
+
+			input.focus();
+			input.value = "80";
+			input.dispatchEvent(new Event("input", {bubbles: true}));
+			input.dispatchEvent(new KeyboardEvent("keydown", {
+				bubbles: true,
+				key: "Enter",
+			}));
+			await Promise.resolve();
+
+			expect(updateColumnWidth).toHaveBeenCalledTimes(1);
+			expect(updateColumnWidth).toHaveBeenCalledWith(
+				selection.stableId,
+				0,
+				"80",
+			);
+			expect(
+				plugin.controller.getResolvedStyle(selection.stableId).columnWidths[0],
+			).toBe("80px");
+		});
+
+		it("keeps uncommitted edits isolated between column width inputs", async () => {
+			const {plugin, selection, inputs} = await createSidebarWidthInputHarness({
+				columnCount: 3,
+				initialWidths: ["100", "200", "300"],
+			});
+			const updateColumnWidth = vi.spyOn(plugin.controller, "updateColumnWidth");
+			const firstInput = inputs[0];
+			const secondInput = inputs[1];
+
+			firstInput.focus();
+			firstInput.value = "80";
+			firstInput.dispatchEvent(new Event("input", {bubbles: true}));
+			firstInput.dispatchEvent(new KeyboardEvent("keydown", {
+				bubbles: true,
+				key: "Escape",
+			}));
+			await Promise.resolve();
+
+			expect(updateColumnWidth).not.toHaveBeenCalled();
+			expect(firstInput.value).toBe("100");
+			expect(
+				plugin.controller.getResolvedStyle(selection.stableId).columnWidths,
+			).toEqual(["100px", "200px", "300px"]);
+
+			secondInput.focus();
+			secondInput.value = "220";
+			secondInput.dispatchEvent(new KeyboardEvent("keyup", {
+				bubbles: true,
+				key: "ArrowUp",
+			}));
+			await Promise.resolve();
+
+			expect(updateColumnWidth).toHaveBeenCalledTimes(1);
+			expect(updateColumnWidth).toHaveBeenCalledWith(
+				selection.stableId,
+				1,
+				"220",
+			);
+			expect(
+				plugin.controller.getResolvedStyle(selection.stableId).columnWidths,
+			).toEqual(["100px", "220px", "300px"]);
+			expect(firstInput.value).toBe("100");
 		});
 
 		it("renders stale reading mode sidebar selections as read-only", async () => {
@@ -1073,6 +1372,94 @@ describe("table controller integration", () => {
 			expect(controller.settings.tableStylesById[selection.stableId]?.columnWidths).toEqual(
 				initialWidths,
 			);
+		});
+
+		it("does not expand responsive image columns from live-preview image link editing", async () => {
+			const {controller} = createController([]);
+			await controller.loadSettings();
+
+			const wrapper = document.createElement("div");
+			Object.defineProperty(wrapper, "clientWidth", {value: 640, configurable: true});
+			const table = document.createElement("table");
+			const headerRow = table.createTHead().insertRow();
+			headerRow.insertCell().textContent = "A1";
+			headerRow.insertCell().textContent = "B1";
+			headerRow.insertCell().textContent = "";
+			const bodyRow = table.createTBody().insertRow();
+			bodyRow.insertCell().textContent = "";
+			const imageCell = bodyRow.insertCell();
+			bodyRow.insertCell().textContent = "";
+			const image = document.createElement("img");
+			image.src = "https://pic0.sucaisucai.com/11/50/11050520_2.jpg";
+			image.getBoundingClientRect = () =>
+				({
+					width: Math.max(0, imageCell.getBoundingClientRect().width - 32),
+					height: 240,
+					top: 0,
+					left: 0,
+					right: Math.max(0, imageCell.getBoundingClientRect().width - 32),
+					bottom: 240,
+					x: 0,
+					y: 0,
+					toJSON: () => ({}),
+				}) as DOMRect;
+			imageCell.append(image);
+			wrapper.append(table);
+			document.body.append(wrapper);
+
+			let imageColumnWidth = 160;
+			imageCell.getBoundingClientRect = () =>
+				({
+					width: imageColumnWidth,
+					height: 240,
+					top: 0,
+					left: 0,
+					right: imageColumnWidth,
+					bottom: 240,
+					x: 0,
+					y: 0,
+					toJSON: () => ({}),
+				}) as DOMRect;
+
+			const selection = controller.createTableSelection(
+				"Beautiful Table.md",
+				0,
+				4,
+				3,
+				table,
+			);
+
+			controller.bindTableElement(createOwner(), table, {
+				...selection,
+				element: table,
+				mode: "live-preview",
+			});
+			await controller.selectTable(selection, {focusSidebar: false});
+
+			const initialWidths = [
+				...(controller.settings.tableStylesById[selection.stableId]?.columnWidths ?? []),
+			];
+			imageColumnWidth = Number.parseInt(initialWidths[1] ?? "160", 10);
+
+			const activeEditorLine = document.createElement("div");
+			activeEditorLine.className = "cm-active cm-line";
+			activeEditorLine.textContent =
+				"![描述](https://pic0.sucaisucai.com/11/50/11050520_2.jpg)";
+			imageCell.append(activeEditorLine);
+
+			for (let index = 0; index < 4; index += 1) {
+				controller.bindTableElement(createOwner(), table, {
+					...selection,
+					element: table,
+					mode: "live-preview",
+				});
+				imageColumnWidth += 80;
+			}
+
+			expect(
+				controller.settings.tableStylesById[selection.stableId]?.columnWidths,
+			).toEqual(initialWidths);
+			expect(activeEditorLine.isConnected).toBe(true);
 		});
 	});
 

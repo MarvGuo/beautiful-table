@@ -198,14 +198,26 @@ export class Setting {
 		}) => void,
 	): this {
 		const inputEl = document.createElement("input");
+		let changeHandler: ((value: string) => unknown) | null = null;
+		inputEl.addEventListener("input", () => {
+			changeHandler?.(inputEl.value);
+		});
 		this.controlEl.append(inputEl);
 		callback({
 			inputEl,
-			setPlaceholder: () => ({
-				setValue: () => ({
-					onChange: () => undefined,
-				}),
-			}),
+			setPlaceholder: (value: string) => {
+				inputEl.placeholder = value;
+				return {
+					setValue: (nextValue: string) => {
+						inputEl.value = nextValue;
+						return {
+							onChange: (handler: (value: string) => unknown) => {
+								changeHandler = handler;
+							},
+						};
+					},
+				};
+			},
 		});
 		return this;
 	}

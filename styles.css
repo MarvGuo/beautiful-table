@@ -226,6 +226,35 @@
 	background: var(--beautiful-table-bg);
 	box-sizing: border-box;
 	vertical-align: top;
+	overflow-wrap: anywhere;
+	word-break: normal;
+}
+
+.markdown-rendered table.beautiful-table-native .table-cell-wrapper,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native .table-cell-wrapper,
+table.beautiful-table-native .table-cell-wrapper {
+	min-width: 0;
+	overflow-wrap: anywhere;
+	word-break: normal;
+}
+
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native .table-cell-wrapper .cm-editor,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native .table-cell-wrapper .cm-scroller,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native .table-cell-wrapper .cm-content,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native .table-cell-wrapper .cm-line {
+	min-width: 0;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+	word-break: normal;
+}
+
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native .table-cell-wrapper .cm-scroller {
+	overflow-x: hidden;
+}
+
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native .table-cell-wrapper .cm-content,
+.markdown-source-view.mod-cm6 .cm-table-widget table.beautiful-table-native .table-cell-wrapper .cm-line {
+	white-space: break-spaces;
 }
 
 .markdown-rendered table.beautiful-table-native th:empty::before,
@@ -619,6 +648,59 @@ table.beautiful-table-native tr:last-child td:last-child {
 	justify-content: center;
 }
 
+.beautiful-table-sidebar-width-button {
+	display: none;
+}
+
+@media (pointer: coarse) {
+	.beautiful-table-sidebar-width-button {
+		display: inline-flex;
+	}
+}
+
+@container beautiful-table-sidebar (max-width: 420px) {
+	.beautiful-table-sidebar-column-setting .setting-item-info {
+		flex: 1 1 auto;
+		margin-right: 8px;
+		min-width: 0;
+	}
+
+	.beautiful-table-sidebar-column-setting .setting-item-control {
+		display: grid;
+		flex: 0 0 auto;
+		gap: 6px;
+		grid-template-columns: minmax(72px, 96px) repeat(2, minmax(28px, auto));
+		justify-content: end;
+		margin-inline-start: auto;
+		width: auto;
+	}
+
+	.beautiful-table-sidebar-column-setting .setting-item-control input[type="text"],
+	.beautiful-table-sidebar-column-setting .setting-item-control input[type="number"] {
+		min-width: 0;
+		width: 100%;
+	}
+
+	.beautiful-table-sidebar-column-setting .beautiful-table-sidebar-icon-button {
+		min-width: 0;
+		width: 100%;
+	}
+
+	.beautiful-table-sidebar-column-setting .beautiful-table-sidebar-icon-button .clickable-icon,
+	.beautiful-table-sidebar-column-setting .beautiful-table-sidebar-icon-button button {
+		justify-content: center;
+		width: 100%;
+	}
+}
+
+@media (pointer: coarse) {
+	@container beautiful-table-sidebar (max-width: 420px) {
+		.beautiful-table-sidebar-column-setting .setting-item-control {
+			grid-template-columns: minmax(72px, 96px) repeat(4, minmax(28px, auto));
+		}
+	}
+}
+
 @container beautiful-table-sidebar (max-width: 300px) {
 	.beautiful-table-sidebar .setting-item {
 		align-items: stretch;
@@ -651,26 +733,45 @@ table.beautiful-table-native tr:last-child td:last-child {
 		width: 100%;
 	}
 
+	.beautiful-table-sidebar .setting-item.beautiful-table-sidebar-table-style-toggle {
+		align-items: center;
+		flex-direction: row;
+		gap: 10px;
+		min-height: 72px;
+	}
+
+	.beautiful-table-sidebar .setting-item.beautiful-table-sidebar-table-style-toggle .setting-item-info {
+		flex: 1 1 auto;
+		margin-right: 8px;
+		min-width: 0;
+		width: auto;
+	}
+
+	.beautiful-table-sidebar .setting-item.beautiful-table-sidebar-table-style-toggle .setting-item-name {
+		display: -webkit-box;
+		line-height: 1.25;
+		overflow: hidden;
+		white-space: normal;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+	}
+
+	.beautiful-table-sidebar .setting-item.beautiful-table-sidebar-table-style-toggle .setting-item-control {
+		flex: 0 0 auto;
+		justify-content: flex-end;
+		margin-inline-start: 0;
+		width: auto;
+	}
+
 	.beautiful-table-sidebar-column-setting .setting-item-control {
 		display: grid;
 		gap: 6px;
-		grid-template-columns: repeat(4, minmax(28px, 1fr));
+		grid-template-columns: minmax(72px, 1fr) repeat(4, minmax(28px, auto));
 	}
 
 	.beautiful-table-sidebar-column-setting .setting-item-control input[type="text"],
 	.beautiful-table-sidebar-column-setting .setting-item-control input[type="number"] {
-		grid-column: 1 / -1;
-		width: 100%;
-	}
-
-	.beautiful-table-sidebar-column-setting .beautiful-table-sidebar-icon-button {
 		min-width: 0;
-		width: 100%;
-	}
-
-	.beautiful-table-sidebar-column-setting .beautiful-table-sidebar-icon-button .clickable-icon,
-	.beautiful-table-sidebar-column-setting .beautiful-table-sidebar-icon-button button {
-		justify-content: center;
 		width: 100%;
 	}
 

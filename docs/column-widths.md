@@ -133,6 +133,16 @@ reset 是用户明确操作，因此允许重算。
 - 自动测量记录不会同步成这个手动值
 - 后续重新绑定不会自动覆盖用户输入
 
+侧栏列宽输入框有两类提交时机：
+
+- 手动键入数字时，输入过程中的中间值不会立即提交。例如从 `100` 改成 `80` 时，删掉最后一个 `0` 得到的临时 `10` 不会立刻让表格缩到 `10px`。
+- 输入框失焦或按 Enter 时，提交最终值并刷新表格宽度。
+- 按 Escape 会撤回到上一次已提交值并退出编辑。
+- 使用数字输入框的 ArrowUp / ArrowDown 步进时，会立即提交当前值，保留实时变化反馈。
+- 侧栏的上下步进按钮默认隐藏，只在 `(pointer: coarse)` 触屏指针环境显示；桌面端主要使用键盘上下键和直接输入，降低侧栏视觉噪音。
+
+另外，侧栏列宽输入框聚焦期间，Obsidian 可能把 active leaf 切到右侧栏。此时不应刷新并重建侧栏 DOM，否则第一次点击输入框会出现“先聚焦、随后 input 被移除、焦点掉到 body”的体验问题。
+
 ## 测量流程
 
 `buildBestFitColumnWidths(tableEl)` 的大致流程：
@@ -255,8 +265,16 @@ reset 是用户明确操作，因此允许重算。
 
 测量来源：
 
-- `getBoundingClientRect().width`
 - `width` attribute
+- inline `style.width` / `style.minWidth` 中的 `px` / `em` / `rem` 固有长度
+
+没有显式宽度的响应式媒体不会使用当前 `getBoundingClientRect().width` 作为 fixed content demand。否则图片在 `max-width: 100%` 一类响应式样式下会形成反馈循环：当前列越宽，图片渲染越宽，下一次 reset 又把列量得更宽。
+
+但响应式媒体也不能完全当空内容处理。没有显式宽度的图片 / 视频等媒体会得到一个稳定的 soft width hint，目前是 `180px`。这个 hint 只进入 preferred / desired width，不进入 minimum width：
+
+- reset 时图片列会倾向于给出可预览的宽度，例如 `A1 | B1(图片) | 空列` 中的图片列不会只按 `B1` 算到很窄。
+- 窄屏或多列表格仍可以继续压缩，不会因为响应式图片强行撑出巨大最小宽度。
+- hint 不读取当前渲染盒子宽度，因此连续 reset 和图片加载完成前后不会形成反馈循环。
 
 在 MathJax 内部的媒体节点会被排除，避免和公式测量重复。
 
@@ -410,6 +428,8 @@ fixed content 测量覆盖：
 - MathJax 内部 `em` 单位 `min-width` 可以换算为像素
 - 没有固有宽度时，会回退到 MathJax 渲染盒子宽度
 - 图片等媒体的 `width` attribute 会作为 fixed content demand
+- 没有显式宽度的响应式图片不会用当前渲染宽度参与 fixed content，避免 reset 越点越宽
+- 没有显式宽度的响应式图片会获得稳定 soft width hint，避免 reset 后图片列只按短 header 算得过窄
 - MathJax 内部媒体不会被媒体测量重复计入
 
 ### `test/unit/column-width-resolver.unit.test.ts`
@@ -478,6 +498,7 @@ resolver 纯函数覆盖：
 - 污染 header 文本时，声明的 `colgroup` 列宽仍保持 remap 后的列顺序
 - Live Preview active handle 的 padding 分层在真实 CSS 计算后仍保持 `th: 0`、`.table-cell-wrapper: cell padding`
 - 宽表在真实 Chromium 中保持横向滚动，且 `.beautiful-table-scroll-container > .table-wrapper > table` 结构不被破坏
+- 窄列下普通文本（空格文本、中文、长英文 token、下划线 token）会通过 `overflow-wrap: anywhere` 留在单元格内；Live Preview 单元格编辑态的嵌套 CodeMirror 文本也保持同样换行；MathJax-like inline-block 等固定宽度内容仍保持自身溢出行为
 
 ## 后续重构建议
 

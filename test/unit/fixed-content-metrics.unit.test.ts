@@ -4,6 +4,7 @@ import {beforeEach, describe, expect, it} from "vitest";
 import {
 	measureEmbeddedContentWidth,
 	measureMathContentWidth,
+	measureResponsiveEmbeddedContentWidth,
 } from "../../src/styles/fixed-content-metrics";
 
 function createCell(): HTMLTableCellElement {
@@ -77,6 +78,42 @@ describe("fixed content metrics", () => {
 		cell.append(smallImage, largeImage);
 
 		expect(measureEmbeddedContentWidth(cell)).toBe(180);
+	});
+
+	it("uses explicit embedded media style widths as fixed content demand", () => {
+		const cell = createCell();
+		const image = document.createElement("img");
+		image.style.width = "220px";
+		cell.append(image);
+
+		expect(measureEmbeddedContentWidth(cell)).toBe(220);
+	});
+
+	it("ignores responsive embedded media rendered width to avoid reset feedback loops", () => {
+		const cell = createCell();
+		const image = document.createElement("img");
+		mockElementRectWidth(image, 480);
+		cell.append(image);
+
+		expect(measureEmbeddedContentWidth(cell)).toBe(0);
+	});
+
+	it("uses a stable soft width hint for responsive embedded media", () => {
+		const cell = createCell();
+		const image = document.createElement("img");
+		mockElementRectWidth(image, 480);
+		cell.append(image);
+
+		expect(measureResponsiveEmbeddedContentWidth(cell)).toBe(180);
+	});
+
+	it("does not add responsive media hints for explicit embedded media widths", () => {
+		const cell = createCell();
+		const image = document.createElement("img");
+		image.setAttribute("width", "180");
+		cell.append(image);
+
+		expect(measureResponsiveEmbeddedContentWidth(cell)).toBe(0);
 	});
 
 	it("ignores media inside MathJax when measuring embedded content", () => {

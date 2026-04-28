@@ -9,6 +9,7 @@ import {
 import type {BeautifulTableController} from "../core/table-controller";
 import {
 	buildDefaultColumnAlignment,
+	TableStyleData,
 	TableColumnAlignment,
 	TableHorizontalAlignment,
 	TableSelection,
@@ -31,6 +32,41 @@ interface SidebarScrollSnapshot {
 	anchorColumnIndex: number | null;
 	anchorOffsetTop: number;
 }
+
+type TableStyleToggleKey =
+	| "headerRow"
+	| "firstColumnHeader"
+	| "striped"
+	| "compact";
+
+interface TableStyleToggleConfig {
+	key: TableStyleToggleKey;
+	nameKey: Parameters<BeautifulTableController["t"]>[0];
+	descKey: Parameters<BeautifulTableController["t"]>[0];
+}
+
+const TABLE_STYLE_TOGGLE_SETTINGS: TableStyleToggleConfig[] = [
+	{
+		key: "headerRow",
+		nameKey: "headerRowName",
+		descKey: "headerRowDesc",
+	},
+	{
+		key: "firstColumnHeader",
+		nameKey: "firstColumnHeaderName",
+		descKey: "firstColumnHeaderDesc",
+	},
+	{
+		key: "striped",
+		nameKey: "stripedName",
+		descKey: "stripedDesc",
+	},
+	{
+		key: "compact",
+		nameKey: "compactName",
+		descKey: "compactDesc",
+	},
+];
 
 export class BeautifulTableStyleView extends ItemView {
 	private lastRenderedSelectionToken: number | null = null;
@@ -63,6 +99,13 @@ export class BeautifulTableStyleView extends ItemView {
 	async onClose(): Promise<void> {
 		this.clearColumnDragState();
 		this.contentEl.empty();
+	}
+
+	hasFocusedInteractiveControl(): boolean {
+		const activeElement = document.activeElement;
+		return activeElement instanceof HTMLElement &&
+			this.contentEl.contains(activeElement) &&
+			activeElement.closest("input, textarea, select, button") !== null;
 	}
 
 	render(): void {
@@ -180,45 +223,9 @@ export class BeautifulTableStyleView extends ItemView {
 	private renderStyleControls(selection: TableSelection): void {
 		const style = this.plugin.getResolvedStyle(selection.stableId);
 
-		new Setting(this.contentEl)
-			.setName(this.plugin.t("headerRowName"))
-			.setDesc(this.plugin.t("headerRowDesc"))
-			.addToggle((toggle) =>
-				toggle.setValue(style.headerRow).onChange(async (value) => {
-					await this.plugin.updateTableStyle(selection.stableId, {headerRow: value});
-					this.render();
-				}),
-			);
-
-		new Setting(this.contentEl)
-			.setName(this.plugin.t("firstColumnHeaderName"))
-			.setDesc(this.plugin.t("firstColumnHeaderDesc"))
-			.addToggle((toggle) =>
-				toggle.setValue(style.firstColumnHeader).onChange(async (value) => {
-					await this.plugin.updateTableStyle(selection.stableId, {firstColumnHeader: value});
-					this.render();
-				}),
-			);
-
-		new Setting(this.contentEl)
-			.setName(this.plugin.t("stripedName"))
-			.setDesc(this.plugin.t("stripedDesc"))
-			.addToggle((toggle) =>
-				toggle.setValue(style.striped).onChange(async (value) => {
-					await this.plugin.updateTableStyle(selection.stableId, {striped: value});
-					this.render();
-				}),
-			);
-
-		new Setting(this.contentEl)
-			.setName(this.plugin.t("compactName"))
-			.setDesc(this.plugin.t("compactDesc"))
-			.addToggle((toggle) =>
-				toggle.setValue(style.compact).onChange(async (value) => {
-					await this.plugin.updateTableStyle(selection.stableId, {compact: value});
-					this.render();
-				}),
-			);
+		for (const toggleSetting of TABLE_STYLE_TOGGLE_SETTINGS) {
+			this.renderTableStyleToggle(selection, style, toggleSetting);
+		}
 
 		new Setting(this.contentEl)
 			.setName(this.plugin.t("radiusName"))
@@ -231,6 +238,25 @@ export class BeautifulTableStyleView extends ItemView {
 					.onChange(async (value) => {
 						await this.plugin.updateTableStyle(selection.stableId, {borderRadius: value});
 					}),
+			);
+	}
+
+	private renderTableStyleToggle(
+		selection: TableSelection,
+		style: TableStyleData,
+		config: TableStyleToggleConfig,
+	): void {
+		new Setting(this.contentEl)
+			.setClass("beautiful-table-sidebar-table-style-toggle")
+			.setName(this.plugin.t(config.nameKey))
+			.setDesc(this.plugin.t(config.descKey))
+			.addToggle((toggle) =>
+				toggle.setValue(style[config.key]).onChange(async (value) => {
+					await this.plugin.updateTableStyle(selection.stableId, {
+						[config.key]: value,
+					});
+					this.render();
+				}),
 			);
 	}
 
@@ -254,25 +280,52 @@ export class BeautifulTableStyleView extends ItemView {
 					.setClass("beautiful-table-sidebar-column-setting")
 					.setName(this.plugin.getColumnDisplayLabel(selection, columnIndex))
 					.addText((text) => {
+					const initialWidth = this.plugin.getColumnWidthInputValue(
+						selection.stableId,
+						columnIndex,
+					);
+					let lastCommittedWidth = initialWidth;
+					const commitWidth = async (): Promise<void> => {
+						const nextWidth = text.inputEl.value;
+						if (nextWidth === lastCommittedWidth) {
+							return;
+						}
+
+						lastCommittedWidth = nextWidth;
+						await this.plugin.updateColumnWidth(
+							selection.stableId,
+							columnIndex,
+							nextWidth,
+						);
+					};
+
 					text.inputEl.type = "number";
 					text.inputEl.min = "1";
 					text.inputEl.step = "10";
 					text.inputEl.inputMode = "numeric";
+					text.inputEl.addEventListener("blur", () => {
+						void commitWidth();
+					});
+					text.inputEl.addEventListener("keydown", (event) => {
+						if (event.key === "Enter") {
+							event.preventDefault();
+							void commitWidth();
+							text.inputEl.blur();
+						}
+						if (event.key === "Escape") {
+							event.preventDefault();
+							text.inputEl.value = lastCommittedWidth;
+							text.inputEl.blur();
+						}
+					});
+					text.inputEl.addEventListener("keyup", (event) => {
+						if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+							void commitWidth();
+						}
+					});
 					text
 						.setPlaceholder(this.plugin.t("columnPlaceholder"))
-						.setValue(
-							this.plugin.getColumnWidthInputValue(
-								selection.stableId,
-								columnIndex,
-							),
-						)
-						.onChange(async (value) => {
-							await this.plugin.updateColumnWidth(
-								selection.stableId,
-								columnIndex,
-								value,
-							);
-						});
+						.setValue(initialWidth);
 				})
 				.addExtraButton((button) =>
 					this.configureColumnWidthButton(

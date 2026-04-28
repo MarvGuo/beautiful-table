@@ -531,6 +531,81 @@ describe("table-style normalization", () => {
 			);
 		});
 
+		it("allows narrow table cell text to wrap inside fixed-width columns", () => {
+			const css = readFileSync(
+				"styles.css",
+				"utf8",
+			);
+
+			expect(css).toMatch(
+				/\.markdown-rendered table\.beautiful-table-native th,[\s\S]*?\.markdown-source-view\.mod-cm6 \.cm-table-widget table\.beautiful-table-native td \{[\s\S]*?\n\toverflow-wrap: anywhere;\n\tword-break: normal;/,
+			);
+			expect(css).toMatch(
+				/\.markdown-rendered table\.beautiful-table-native \.table-cell-wrapper,[\s\S]*?table\.beautiful-table-native \.table-cell-wrapper \{\n\tmin-width: 0;\n\toverflow-wrap: anywhere;\n\tword-break: normal;\n\}/,
+			);
+			expect(css).toMatch(
+				/\.markdown-source-view\.mod-cm6 \.cm-table-widget table\.beautiful-table-native \.table-cell-wrapper \.cm-editor,[\s\S]*?\.markdown-source-view\.mod-cm6 \.cm-table-widget table\.beautiful-table-native \.table-cell-wrapper \.cm-line \{\n\tmin-width: 0;\n\tmax-width: 100%;\n\toverflow-wrap: anywhere;\n\tword-break: normal;\n\}/,
+			);
+			expect(css).toMatch(
+				/\.markdown-source-view\.mod-cm6 \.cm-table-widget table\.beautiful-table-native \.table-cell-wrapper \.cm-scroller \{\n\toverflow-x: hidden;\n\}/,
+			);
+		});
+
+		it("keeps sidebar width step buttons hidden except on coarse pointers", () => {
+			const css = readFileSync(
+				"styles.css",
+				"utf8",
+			);
+
+			expect(css).toMatch(
+				/\.beautiful-table-sidebar-width-button \{\n\tdisplay: none;\n\}/,
+			);
+			expect(css).toMatch(
+				/@media \(pointer: coarse\) \{\n\t\.beautiful-table-sidebar-width-button \{\n\t\tdisplay: inline-flex;\n\t\}\n\}/,
+			);
+		});
+
+		it("keeps compact sidebar toggle settings inline in narrow containers", () => {
+			const css = readFileSync(
+				"styles.css",
+				"utf8",
+			);
+
+			expect(css).toMatch(
+				/\.beautiful-table-sidebar \.setting-item\.beautiful-table-sidebar-table-style-toggle \{\n\t\talign-items: center;\n\t\tflex-direction: row;\n\t\tgap: 10px;\n\t\tmin-height: 72px;\n\t\}/,
+			);
+			expect(css).toMatch(
+				/\.beautiful-table-sidebar \.setting-item\.beautiful-table-sidebar-table-style-toggle \.setting-item-name \{\n\t\tdisplay: -webkit-box;\n\t\tline-height: 1\.25;\n\t\toverflow: hidden;\n\t\twhite-space: normal;\n\t\t-webkit-box-orient: vertical;\n\t\t-webkit-line-clamp: 2;\n\t\}/,
+			);
+			expect(css).toMatch(
+				/\.beautiful-table-sidebar \.setting-item\.beautiful-table-sidebar-table-style-toggle \.setting-item-control \{\n\t\tflex: 0 0 auto;\n\t\tjustify-content: flex-end;/,
+			);
+		});
+
+		it("keeps narrow sidebar column width inputs on the control row", () => {
+			const css = readFileSync(
+				"styles.css",
+				"utf8",
+			);
+
+			expect(css).toMatch(
+				/@container beautiful-table-sidebar \(max-width: 420px\) \{[\s\S]*?\.beautiful-table-sidebar-column-setting \.setting-item-info \{\n\t\tflex: 1 1 auto;\n\t\tmargin-right: 8px;\n\t\tmin-width: 0;\n\t\}/,
+			);
+			expect(css).toMatch(
+				/@container beautiful-table-sidebar \(max-width: 420px\) \{[\s\S]*?\.beautiful-table-sidebar-column-setting \.setting-item-control \{\n\t\tdisplay: grid;\n\t\tflex: 0 0 auto;\n\t\tgap: 6px;\n\t\tgrid-template-columns: minmax\(72px, 96px\) repeat\(2, minmax\(28px, auto\)\);\n\t\tjustify-content: end;\n\t\tmargin-inline-start: auto;\n\t\twidth: auto;\n\t\}/,
+			);
+			expect(css).toMatch(
+				/@media \(pointer: coarse\) \{\n\t@container beautiful-table-sidebar \(max-width: 420px\) \{\n\t\t\.beautiful-table-sidebar-column-setting \.setting-item-control \{\n\t\t\tgrid-template-columns: minmax\(72px, 96px\) repeat\(4, minmax\(28px, auto\)\);\n\t\t\}\n\t\}\n\}/,
+			);
+			expect(css).toMatch(
+				/@container beautiful-table-sidebar \(max-width: 300px\) \{[\s\S]*?\.beautiful-table-sidebar-column-setting \.setting-item-control \{\n\t\tdisplay: grid;\n\t\tgap: 6px;\n\t\tgrid-template-columns: minmax\(72px, 1fr\) repeat\(4, minmax\(28px, auto\)\);\n\t\}/,
+			);
+			expect(css).toMatch(
+				/\.beautiful-table-sidebar-column-setting \.setting-item-control input\[type="text"\],\n\t\.beautiful-table-sidebar-column-setting \.setting-item-control input\[type="number"\] \{\n\t\tmin-width: 0;\n\t\twidth: 100%;\n\t\}/,
+			);
+			expect(css).not.toContain("grid-column: 1 / -1");
+		});
+
 		it("keeps repeated spacing values centralized as CSS tokens", () => {
 			const css = readFileSync(
 				"styles.css",
@@ -825,6 +900,62 @@ describe("table-style normalization", () => {
 			expect(widths[0]).toBeGreaterThan(200);
 			expect(widths[0]).toBeLessThan(240);
 			expect(widths[0]).toBeGreaterThan(widths[1]);
+		});
+
+		it("keeps reset widths stable for responsive images without explicit width", () => {
+			const wrapper = document.createElement("div");
+			Object.defineProperty(wrapper, "clientWidth", {value: 640, configurable: true});
+
+			const table = document.createElement("table");
+			const headerRow = table.createTHead().insertRow();
+			headerRow.insertCell().textContent = "A1";
+			headerRow.insertCell().textContent = "B1";
+			headerRow.insertCell().textContent = "";
+			const bodyRow = table.createTBody().insertRow();
+			bodyRow.insertCell().textContent = "";
+			const imageCell = bodyRow.insertCell();
+			bodyRow.insertCell().textContent = "";
+			const image = document.createElement("img");
+			image.src = "https://pic0.sucaisucai.com/11/50/11050520_2.jpg";
+			image.getBoundingClientRect = () =>
+				({
+					width: Math.max(0, imageCell.getBoundingClientRect().width - 32),
+					height: 240,
+					top: 0,
+					left: 0,
+					right: Math.max(0, imageCell.getBoundingClientRect().width - 32),
+					bottom: 240,
+					x: 0,
+					y: 0,
+					toJSON: () => ({}),
+				}) as DOMRect;
+			imageCell.append(image);
+			wrapper.append(table);
+			document.body.append(wrapper);
+
+			let currentImageColumnWidth = 160;
+			imageCell.getBoundingClientRect = () =>
+				({
+					width: currentImageColumnWidth,
+					height: 240,
+					top: 0,
+					left: 0,
+					right: currentImageColumnWidth,
+					bottom: 240,
+					x: 0,
+					y: 0,
+					toJSON: () => ({}),
+				}) as DOMRect;
+
+			const firstWidths = getNumericBestFitWidths(table);
+			currentImageColumnWidth = firstWidths[1] ?? currentImageColumnWidth;
+			const secondWidths = getNumericBestFitWidths(table);
+
+			expect(secondWidths).toEqual(firstWidths);
+			expect(firstWidths[1]).toBeGreaterThan(150);
+			expect(firstWidths[1]).toBeLessThan(230);
+			expect(firstWidths[1]).toBeGreaterThan(firstWidths[0] ?? 0);
+			expect(firstWidths[1]).toBeGreaterThan(firstWidths[2] ?? 0);
 		});
 
 		it("prefers rendered math width over raw tex source length", () => {

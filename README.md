@@ -12,7 +12,7 @@ Beautiful Table is an Obsidian plugin for making Markdown tables easier to style
 - Display styled tables in Reading Mode without editing controls
 - Set column widths with pixel values only
 - Auto-calculate best-fit widths from table content
-- Quickly increase or decrease column width in 10px steps
+- Quickly increase or decrease column width with arrow keys; touch devices also show step buttons
 - Reorder columns by long-press dragging column controls in the sidebar
 - Configure horizontal and vertical alignment per column
 - Use the first row as a styled header row, or treat it as normal content
@@ -57,6 +57,8 @@ The available width is measured from the narrowest effective visible ancestor ar
 The first time a table is selected, Beautiful Table calculates initial column widths from the current table content. After that, widths stay stable.
 
 Adding or removing columns does not automatically recalculate all existing widths, so carefully adjusted tables will not unexpectedly shift.
+
+Column width inputs are committed when the field loses focus or when you press Enter. This keeps temporary edits, such as deleting `100` before typing `80`, from shrinking the table through intermediate values. Using the number input's arrow keys still applies each step immediately for live feedback. On touch devices, Beautiful Table also shows step buttons for the same quick adjustments. Press Escape to discard the current edit and restore the last committed value.
 
 ### Reset Widths
 

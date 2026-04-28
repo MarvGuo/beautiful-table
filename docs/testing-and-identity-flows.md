@@ -14,15 +14,16 @@
   - `test/integration`
   - `test/e2e`
 - 当前 Vitest 测试文件数：`24`
-- 当前 Vitest 测试总数：`226`
+- 当前 Vitest 测试总数：`243`
 - 当前 Playwright E2E 文件数：`1`
-- 当前 Playwright E2E 测试数：`4`
+- 当前 Playwright E2E 测试数：`7`
 - 当前主要目标：
   - 保护表格样式状态不丢失
   - 保护 `stableId` 不错绑
   - 保护编辑模式 / 阅读模式切换时的绑定流程
   - 保护表格公式规范化链路
   - 保护公式列宽和公式整体对齐行为
+  - 保护响应式图片列 reset 后既稳定又保留基本预览宽度
   - 保护宽表横向滚动行为
   - 保护列宽 resolver 的紧凑表、宽内容表和相邻比例分配边界
   - 保护 Live Preview 原生列拖拽时，表头临时 DOM 污染不会破坏列身份识别
@@ -146,6 +147,14 @@
 - 命令入口在阅读模式下会提示切换到 Live Preview，而不是打开编辑控件
 - 如果先在 Live Preview 选中表格，再切到 Reading Mode，侧栏会渲染为只读状态
 - 即使旧侧栏控件在模式切换后仍触发，controller 写入口也会 no-op，避免修改之前的 Live Preview 选中表格
+- 侧栏列宽输入框聚焦后，即使 Obsidian 将 active leaf 切到侧栏，也不能因侧栏刷新而移除当前输入框
+- 侧栏列宽输入框编辑过程中不立即提交中间值，失焦或按 Enter 后才应用最终列宽
+- 侧栏列宽输入框使用上下方向键步进时会立即提交列宽，保留实时反馈
+- 侧栏列宽输入框按 Escape 会恢复到上一次提交值；按 Enter 只提交一次；连续编辑多列时不会串改其他列宽
+- 列宽上下步进按钮默认隐藏，并只在 coarse pointer 设备上显示
+- 中窄侧栏下，列宽 input 和右侧控件保持同排且整组靠右，input 通过 `minmax(72px, 96px)` 限制长度；桌面端只为两个可见对齐按钮预留列
+- 最窄侧栏下，列宽 input 和右侧控件保持同排，input 通过 `minmax(72px, 1fr)` 收缩
+- 窄侧栏下，普通 toggle 设置保持标题左、控件右，标题最多两行；列宽行和 slider 不套用该内联规则
 - Reading Mode 的 metadata `lineStart` 可能比 Live Preview 偏移 1 行左右；重绑时会优先寻找同文件、同表格索引、同列数、行号接近的现有 Live Preview `stableId`
 - 相邻两张同列数表格同时存在时，行号偏移匹配不能串到邻表；真实回归用例会调整第二张 Live Preview 表，并确认只有第二张 Reading Mode 表同步变化
 - 样式更新调试日志会记录 `bindings.total` / `bindings.reading` / `bindings.livePreview`，用于判断 Reading Mode 是否已经和 Live Preview 共享同一 `stableId`
@@ -241,6 +250,30 @@
 
 - `test/unit/table-style.unit.test.ts`
 - `test/integration/table-controller.integration.test.ts`
+
+### 6.1 响应式图片列宽
+
+核心文件：
+
+- `src/styles/fixed-content-metrics.ts`
+- `src/styles/column-widths.ts`
+- `test/e2e/beautiful-table-layout.spec.ts`
+
+已覆盖场景：
+
+- 有显式 `width` attribute 或 inline `style.width` / `style.minWidth` 的图片、视频等媒体会作为 fixed content demand。
+- 没有显式宽度的响应式图片不会读取当前 `getBoundingClientRect().width`，避免 reset 形成“当前列越宽 → 图片越宽 → 下一次 reset 又越宽”的反馈循环。
+- 没有显式宽度的响应式图片会获得稳定 soft width hint，目前是 `180px`；该 hint 只进入 preferred / desired width，不进入 minimum width。
+- `A1 | B1(响应式图片) | 空列` 这类表格 reset 后，图片列不会只按 `B1` 算得过窄，也不会连续 reset 越点越宽。
+- 点击图片链接进入 Live Preview 单元格编辑态时，列宽不会因为 Markdown 图片链接源码或图片当前渲染宽度逐步撑大。
+- Playwright 真实浏览器回归会注入实际列宽算法，使用 `data:image/svg+xml` 大图，执行 reset、应用 `colgroup`，再二次 reset，确认图片列宽稳定且保留基本预览宽度。
+
+主要测试文件：
+
+- `test/unit/fixed-content-metrics.unit.test.ts`
+- `test/unit/table-style.unit.test.ts`
+- `test/integration/table-controller.integration.test.ts`
+- `test/e2e/beautiful-table-layout.spec.ts`
 
 ### 7. 宽表横向滚动
 
@@ -680,11 +713,12 @@ Live Preview 中，Obsidian 会生成类似下面的结构：
 
 ### 2. 列宽测量的真实布局行为
 
-`src/styles/column-widths.ts` 已经有 resolver 级别的紧凑表、多列宽表和相邻比例守护测试，`test/e2e/beautiful-table-layout.spec.ts` 也开始覆盖真实 Chromium 下的 `innerText` / `textContent` 差异、`colgroup` 宽度、宽表横向滚动和 Live Preview handle padding。JSDOM 仍不能完全模拟真实浏览器布局，后续更适合继续补：
+`src/styles/column-widths.ts` 已经有 resolver 级别的紧凑表、多列宽表和相邻比例守护测试，`test/e2e/beautiful-table-layout.spec.ts` 也开始覆盖真实 Chromium 下的 `innerText` / `textContent` 差异、`colgroup` 宽度、宽表横向滚动、Live Preview handle padding、窄列中普通文本换行与固定 inline 内容溢出的差异、Live Preview 单元格编辑态嵌套 CodeMirror 的长 token 换行，以及响应式图片 reset 后的真实浏览器列宽稳定性。JSDOM 仍不能完全模拟真实浏览器布局，后续更适合继续补：
 
 - 不同容器宽度下的测量稳定性
 - 首列跳变 / 重算时机
 - 不同字符集宽度差异
+- 图片加载中 / 加载失败 / 多图片同列时的真实浏览器 reset 稳定性
 
 ### 3. 数学公式更极端环境
 
@@ -712,7 +746,85 @@ Live Preview 中，Obsidian 会生成类似下面的结构：
 4. **更极端的 math 环境**
 5. **更大规模表格重排的 identity 回归**
 
+当前 sidebar 列宽输入已覆盖：
+
+- 输入框聚焦后，active leaf 切到侧栏时不会重建并移除当前 input。
+- 手动输入数字时不会提交中间值，失焦后才应用最终值。
+- ArrowUp / ArrowDown 步进会立即提交，保留实时宽度反馈。
+- Escape 回退到上一次提交值。
+- Enter 提交后不会因 blur 重复提交。
+- 多列输入框连续编辑时，未提交 / 已提交状态不会串到其他列。
+- CSS 契约保护列宽 step buttons 默认隐藏、coarse pointer 显示。
+- CSS 契约保护中窄侧栏下列宽 input 与控件同排、整组靠右，并限制 input 不过长；桌面端隐藏的步进按钮不占列。
+- CSS 契约保护最窄侧栏下列宽 input 与控件同排，并避免恢复成 `grid-column: 1 / -1`。
+- CSS 契约保护窄侧栏普通 toggle 设置内联显示，并允许标题最多两行。
+
+后续如果继续加强 sidebar 输入测试，可以补：
+
+- 鼠标点击 input 原生 stepper 的真实浏览器行为。
+- 真实 Obsidian 环境下，输入法组合输入和数字框提交时机是否冲突。
+
 ## 关键流程整理
+
+## 本轮核心问题记录：响应式图片列宽 reset feedback
+
+真实现象：
+
+- 表格里插入没有显式宽度的大图后，连续 reset 会让图片列越点越宽。
+- 修复反馈循环后，如果完全忽略图片宽度，`A1 | B1(图片) | 空列` 这类表格又会只按短表头 `B1` 计算，图片列可能收缩到约 `77px`，视觉上过窄。
+- 点击图片链接进入 Live Preview 单元格编辑态时，图片列也可能从小逐步撑大。
+
+调试关键点：
+
+- 响应式图片常见样式是 `max-width: 100%`，当前渲染宽度依赖列宽。
+- 如果列宽测量读取 `getBoundingClientRect().width`，就会把“当前列宽造成的图片宽度”误认为图片自身需求，形成正反馈。
+- `naturalWidth` 也不适合作为默认列宽：大图原始尺寸可能几千像素，而且加载前后状态不同。
+- 有显式 `width` attribute 或 inline `style.width` / `style.minWidth` 的媒体可以视为作者明确需求，应继续作为 fixed content demand。
+- 没有显式宽度的响应式媒体需要一个稳定 soft width hint，既保留预览空间，又不把列宽锁死。
+
+修复原则：
+
+- 普通媒体 fixed content 只读取显式宽度，不读取当前 rendered width。
+- 响应式媒体得到 `180px` soft width hint。
+- soft width hint 只进入 preferred / desired width，不进入 minimum width，窄屏或多列表格仍可压缩。
+- MathJax 测量仍保留自己的 rendered fallback，因为公式和响应式图片的布局反馈性质不同。
+
+回归测试：
+
+- `test/unit/fixed-content-metrics.unit.test.ts` 覆盖显式媒体宽度、响应式媒体忽略 rendered width、响应式媒体 soft width hint。
+- `test/unit/table-style.unit.test.ts` 覆盖 `A1 | B1(图片) | 空列` reset 二次稳定，并断言图片列保留基本预览宽度。
+- `test/integration/table-controller.integration.test.ts` 覆盖 Live Preview 图片链接编辑态不会逐步扩宽图片列。
+- `test/e2e/beautiful-table-layout.spec.ts` 在真实 Chromium 中注入列宽算法，用 `data:image/svg+xml` 大图执行 reset、应用 `colgroup`、再 reset，确认结果稳定且图片列不会过窄。
+
+## 本轮核心问题记录：窄列长文本换行与单元格编辑态
+
+真实现象：
+
+- 缩小列宽后，空格文本和中文会自然换行。
+- 长英文 token、下划线 token、URL、MathJax-like inline-block 一开始会直接顶出格子。
+- 给普通单元格加 `overflow-wrap: anywhere` 后，显示态长英文 / 下划线 token 已能换行。
+- 但点击进入 Live Preview 单元格编辑态后，长 token 又会回到单行，部分内容看不到。
+
+调试关键点：
+
+- 显示态里 `.table-cell-wrapper` 已经是 `overflowWrap: anywhere`，且内容 wrapper `clipped: false`，说明普通显示层修复有效。
+- 坏态日志中真正的问题节点是 `.table-cell-wrapper .cm-scroller`：宽度约 `64px`，但 `scrollWidth` 约 `250px`，`overflowX: auto`，导致嵌套编辑器内部横向裁切。
+- Live Preview 单元格编辑态会在 `.table-cell-wrapper` 内再嵌一套 CodeMirror 结构：`.cm-editor > .cm-scroller > .cm-content > .cm-line`。
+- 主编辑器 `.cm-content.cm-lineWrapping` 本身不是问题；不要把全局 CodeMirror 换行规则当作表格单元格编辑态规则。
+
+修复原则：
+
+- 普通表格单元格和 `.table-cell-wrapper` 使用 `overflow-wrap: anywhere`、`word-break: normal`。
+- 仅在 `.cm-table-widget table.beautiful-table-native .table-cell-wrapper` 这个窄作用域内覆盖嵌套 CodeMirror 节点。
+- 对 `.cm-editor` / `.cm-scroller` / `.cm-content` / `.cm-line` 设置 `min-width: 0`、`max-width: 100%`、`overflow-wrap: anywhere`。
+- 对单元格内 `.cm-scroller` 设置 `overflow-x: hidden`，避免编辑态横向滚动裁切长 token。
+- 保留 MathJax-like inline-block 等固定内容的自身溢出行为，避免强行破坏公式排版。
+
+回归测试：
+
+- `test/e2e/beautiful-table-layout.spec.ts` 覆盖普通窄列文本换行：空格文本、中文、长英文 token、下划线 token 不溢出；MathJax-like inline-block 仍允许溢出。
+- `test/e2e/beautiful-table-layout.spec.ts` 覆盖 Live Preview 单元格编辑态嵌套 CodeMirror：长英文 token 在 `.cm-scroller` 内不再横向裁切。
+- `test/unit/table-style.unit.test.ts` 保护 CSS 契约，避免删除普通单元格和嵌套编辑器的换行规则。
 
 ## 本轮核心问题记录：Live Preview 原生拖拽污染 header 文本
 

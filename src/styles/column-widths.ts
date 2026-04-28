@@ -2,6 +2,7 @@ import {MIN_COLUMN_WIDTH, getTableColumnCount} from "./table-style";
 import {
 	measureEmbeddedContentWidth,
 	measureMathContentWidth,
+	measureResponsiveEmbeddedContentWidth,
 } from "./fixed-content-metrics";
 import {
 	removeTransientMeasurementElements,
@@ -169,6 +170,8 @@ function analyzeCell(
 	const rawWrapFriendlyLength = getWrapFriendlyLength(normalizedText, longestAtomLength);
 	const mathWidthPx = measureMathContentWidth(cell);
 	const embeddedContentWidthPx = measureEmbeddedContentWidth(cell);
+	const responsiveEmbeddedContentWidthPx =
+		measureResponsiveEmbeddedContentWidth(cell);
 	const fixedContentWidthPx = mathWidthPx + embeddedContentWidthPx;
 	const horizontalSpacingPx =
 		parseCssPixelValue(style.paddingLeft) +
@@ -181,7 +184,7 @@ function analyzeCell(
 	const kind = classifyCellContent(
 		normalizedText,
 		mathWidthPx,
-		embeddedContentWidthPx,
+		Math.max(embeddedContentWidthPx, responsiveEmbeddedContentWidthPx),
 	);
 	const wrapFriendlyLength = getContentWrapFriendlyLength(
 		kind,
@@ -195,6 +198,7 @@ function analyzeCell(
 	const preferredWidthPx =
 		unitsToPixels(wrapFriendlyLength + MIN_TEXT_PADDING_UNITS, visualUnitPx) +
 		fixedContentWidthPx +
+		responsiveEmbeddedContentWidthPx +
 		resolvedHorizontalSpacingPx;
 
 	return {
