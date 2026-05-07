@@ -164,6 +164,7 @@
 
 .beautiful-table-scroll-container.is-beautiful-table-scrollable {
 	overflow-x: auto;
+	overflow-y: hidden;
 	-webkit-overflow-scrolling: touch;
 }
 
@@ -536,6 +537,23 @@ table.beautiful-table-native tr:last-child td:last-child {
 
 .beautiful-table-sidebar .setting-item {
 	padding-block: 10px;
+}
+
+.beautiful-table-sidebar .setting-item:not(.beautiful-table-sidebar-column-setting) {
+	background: color-mix(
+		in srgb,
+		var(--background-secondary, var(--background-primary, var(--beautiful-table-bg))) 94%,
+		transparent
+	);
+	border: 1px solid
+		color-mix(
+			in srgb,
+			var(--background-modifier-border, var(--beautiful-table-border)) 88%,
+			transparent
+		);
+	border-radius: 10px;
+	box-shadow: 0 1px 2px color-mix(in srgb, var(--background-modifier-border, #000) 10%, transparent);
+	padding-inline: 14px;
 }
 
 .beautiful-table-sidebar .setting-item-name {

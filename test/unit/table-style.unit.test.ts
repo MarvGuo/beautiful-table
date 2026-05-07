@@ -482,6 +482,7 @@ describe("table-style normalization", () => {
 			expect(css).toContain("overflow-x: hidden");
 			expect(css).toContain(".beautiful-table-scroll-container.is-beautiful-table-scrollable");
 			expect(css).toContain("overflow-x: auto");
+			expect(css).toContain("overflow-y: hidden");
 			expect(css).toContain("-webkit-overflow-scrolling: touch");
 		});
 
@@ -579,6 +580,26 @@ describe("table-style normalization", () => {
 			);
 			expect(css).toMatch(
 				/\.beautiful-table-sidebar \.setting-item\.beautiful-table-sidebar-table-style-toggle \.setting-item-control \{\n\t\tflex: 0 0 auto;\n\t\tjustify-content: flex-end;/,
+			);
+		});
+
+		it("keeps non-column sidebar settings visually separated from the mobile background", () => {
+			const css = readFileSync(
+				"styles.css",
+				"utf8",
+			);
+
+			expect(css).toMatch(
+				/\.beautiful-table-sidebar \.setting-item:not\(\.beautiful-table-sidebar-column-setting\) \{[\s\S]*?background: color-mix\(/,
+			);
+			expect(css).toMatch(
+				/\.beautiful-table-sidebar \.setting-item:not\(\.beautiful-table-sidebar-column-setting\) \{[\s\S]*?border: 1px solid/,
+			);
+			expect(css).toMatch(
+				/\.beautiful-table-sidebar \.setting-item:not\(\.beautiful-table-sidebar-column-setting\) \{[\s\S]*?border-radius: 10px;/,
+			);
+			expect(css).toMatch(
+				/\.beautiful-table-sidebar \.setting-item:not\(\.beautiful-table-sidebar-column-setting\) \{[\s\S]*?padding-inline: 14px;/,
 			);
 		});
 

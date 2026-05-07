@@ -155,6 +155,7 @@
 - 中窄侧栏下，列宽 input 和右侧控件保持同排且整组靠右，input 通过 `minmax(72px, 96px)` 限制长度；桌面端只为两个可见对齐按钮预留列
 - 最窄侧栏下，列宽 input 和右侧控件保持同排，input 通过 `minmax(72px, 1fr)` 收缩
 - 窄侧栏下，普通 toggle 设置保持标题左、控件右，标题最多两行；列宽行和 slider 不套用该内联规则
+- iPad / 移动端侧栏下，普通设置项保持轻量卡片边界，不依赖宿主主题的默认分隔线
 - Reading Mode 的 metadata `lineStart` 可能比 Live Preview 偏移 1 行左右；重绑时会优先寻找同文件、同表格索引、同列数、行号接近的现有 Live Preview `stableId`
 - 相邻两张同列数表格同时存在时，行号偏移匹配不能串到邻表；真实回归用例会调整第二张 Live Preview 表，并确认只有第二张 Reading Mode 表同步变化
 - 样式更新调试日志会记录 `bindings.total` / `bindings.reading` / `bindings.livePreview`，用于判断 Reading Mode 是否已经和 Live Preview 共享同一 `stableId`
@@ -293,6 +294,7 @@
 - 编辑模式会在 `.cm-content`、`.markdown-rendered`、`table-wrapper` 父层等候选里取最窄有效宽度，避免开启限制行宽时被更宽的 `.cm-content` 误导
 - 即使表格本体宽度未超过可视宽度，只要 Live Preview padding / margin 让 `.beautiful-table-scroll-container.scrollWidth > clientWidth`，也必须启用横向滚动，避免右边框被吃掉
 - CSS 默认 `overflow-x: hidden`，仅滚动态切到 `overflow-x: auto`
+- 滚动态会显式设置 `overflow-y: hidden`，避免 iPad / 触屏设备在斜向拖动宽表时把滚动容器的 y 轴也当成可滚并产生回弹
 - 滚动容器保留 2px 内边距，避免 Live Preview 表格选中高亮被 `overflow` 裁掉
 - 编辑模式下滚动容器接管上下和左侧留白，避免列 / 行 handle 被内层 `table-wrapper` 裁掉
 - Live Preview 下滚动容器包住 `table-wrapper`，不插入 `table-wrapper` 和 `table` 中间，避免原生拖拽目标边框错位
@@ -316,6 +318,12 @@
 - `clippedPx: 4.19...`
 
 这类数据说明问题不是“表格本体比容器宽”，而是 Live Preview 的 padding / margin 让滚动容器真实内容宽度超过可视宽度。回归测试应覆盖 `scrollWidth > clientWidth` 但 `table.style.width < clientWidth` 的情况。
+
+额外的移动端结论：
+
+- 原先 CSS 写成 `overflow-x: auto` + `overflow-y: visible` 时，浏览器的实际计算结果可能仍是 `overflowY: "auto"`。
+- 这样在 iPad 上横向拖动宽表时，斜向手势会让滚动容器短暂吃到纵向位移，再被系统弹性滚动拉回。
+- 这轮修复选择最小改动：仅在 `.beautiful-table-scroll-container.is-beautiful-table-scrollable` 上显式加 `overflow-y: hidden`，先不引入 `touch-action: pan-x`，避免误伤从表格区域开始的正常页面纵向滚动。
 
 ### 8. Live Preview DOM 兼容契约
 
@@ -758,6 +766,7 @@ Live Preview 中，Obsidian 会生成类似下面的结构：
 - CSS 契约保护中窄侧栏下列宽 input 与控件同排、整组靠右，并限制 input 不过长；桌面端隐藏的步进按钮不占列。
 - CSS 契约保护最窄侧栏下列宽 input 与控件同排，并避免恢复成 `grid-column: 1 / -1`。
 - CSS 契约保护窄侧栏普通 toggle 设置内联显示，并允许标题最多两行。
+- 浏览器回归保护移动端 sidebar 普通设置项保持非透明背景、1px 边框、圆角和轻阴影，不会和白色背景融为一体。
 
 后续如果继续加强 sidebar 输入测试，可以补：
 
@@ -765,6 +774,31 @@ Live Preview 中，Obsidian 会生成类似下面的结构：
 - 真实 Obsidian 环境下，输入法组合输入和数字框提交时机是否冲突。
 
 ## 关键流程整理
+
+## 本轮核心问题记录：iPad 侧栏卡片边界缺失
+
+真实现象：
+
+- 在 iPad 上打开 table style sidebar 时，普通开关项的白色背景几乎看不见，和侧栏背景直接融为一体。
+- 视觉上像是没有卡片背景、没有边框，层次只剩文字和开关本身。
+
+调试关键点：
+
+- 原来的普通 `.beautiful-table-sidebar .setting-item` 只有 `padding-block`，没有显式背景、边框、圆角或阴影。
+- 桌面端看起来问题不明显，主要依赖 Obsidian 宿主主题自身的分隔线和层次。
+- 在 iPad / 移动端视口里，这种宿主默认层次更淡，导致普通设置项计算样式接近“透明 + 无边框 + 无阴影”。
+- 列配置项之所以还能看出层次，是因为 `is-column-active`、`is-header-column`、`is-column-drop-target` 这些状态本来就有自己的背景和边框感。
+
+修复原则：
+
+- 普通 sidebar 设置项不能完全依赖宿主主题提供视觉分隔，插件自己要给出轻量 card 样式。
+- 这个 card 样式要足够克制：非透明背景、1px 边框、圆角、微弱阴影即可，避免桌面端显得过重。
+- 普通设置项的层次必须低于列配置项的 active / header / drop-target 状态，不能把“普通卡片”做得比“特殊状态”更抢眼。
+
+回归测试：
+
+- `test/unit/table-style.unit.test.ts` 保护普通 sidebar 设置项存在背景、边框、圆角和内边距的 CSS 契约。
+- `test/e2e/beautiful-table-layout.spec.ts` 在移动端视口下检查 sidebar 普通设置项不再是透明无边框状态。
 
 ## 本轮核心问题记录：响应式图片列宽 reset feedback
 

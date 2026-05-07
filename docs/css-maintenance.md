@@ -206,6 +206,7 @@ td[data-beautiful-horizontal-align] * {
 - 中窄侧栏下，列宽 input 和对齐 / 步进控件保持同一行，整组控件靠右，并把 input 控制在较短宽度；桌面端不要为隐藏的步进按钮预留列，避免比最窄档大一级时标签空间被挤掉。
 - 最窄侧栏下，列宽 input 和对齐 / 步进控件保持同一行；input 可以收缩，但不要重新设回 `grid-column: 1 / -1`。
 - 窄侧栏下，标记为 `.beautiful-table-sidebar-table-style-toggle` 的普通 toggle 设置保持标题左、控件右；卡片保留接近 slider 设置的高度，标题最多显示两行。
+- 不要把普通 sidebar `setting-item` 的视觉层次完全交给 Obsidian 宿主主题。移动端 / iPad 上默认分隔线可能很淡，普通设置项需要插件自己提供轻量背景、边框、圆角和微弱阴影，否则会直接融进白色侧栏背景里。
 
 ### 9. Renderer fallback styles
 
@@ -319,6 +320,7 @@ npm run build
 - Live Preview 使用 editor content 可视宽度。
 - Live Preview 包住 `.table-wrapper`，不插入 `.table-wrapper` 和 `table` 中间。
 - 横向滚动 CSS 默认 hidden，滚动态 auto。
+- 滚动态必须显式 `overflow-y: hidden`。不要依赖默认 `overflow-y: visible`，因为同一元素一旦 `overflow-x: auto`，浏览器实际可能把 y 轴也算成可滚，从而在 iPad 斜向拖动时吃到纵向手势并出现回弹。
 - Live Preview handle padding / overflow 契约。
 - CSS 分区顺序。
 - 间距 token 集中管理。
@@ -330,6 +332,7 @@ npm run build
 - 中窄侧栏下列宽 input 使用 `minmax(72px, 96px)`，整组控件靠右；桌面端只预留两个对齐按钮列，触屏 coarse pointer 才预留四个按钮列。
 - 最窄侧栏下列宽 input 与控件保持同排，避免列宽卡片被拆成两行。
 - 窄侧栏下普通 toggle 设置保持内联布局，标题最多两行，列宽行和 slider 不套用该规则。
+- 普通 sidebar 设置项在移动端视口下仍保持非透明背景、1px 边框、圆角和轻阴影，不会和白色侧栏背景融为一体。
 
 相关集成测试：
 
@@ -385,6 +388,15 @@ npm run build
 - 宽表出现横向滚动。
 - 能把屏幕外内容完整滑进来。
 - Live Preview 选中高亮不被滚动容器裁掉。
+- iPad / 触屏设备上，在宽表里斜向拖动时，不应出现“横向滚动同时伴随纵向被拽动，最后又弹回”的手感。
+
+### 移动端侧栏
+
+检查：
+
+- iPad / 移动端侧栏里，普通 `Table Style` 开关项仍有可见卡片边界，不会直接融进白色背景。
+- 普通设置项的边框和阴影是轻量的，不会把桌面端侧栏做得过重。
+- 列宽配置项的 active / header / drop-target 状态层次仍然高于普通设置项。
 
 ### Live Preview 拖拽
 

@@ -164,6 +164,7 @@ test.describe("Beautiful Table browser layout", () => {
 			clientWidth: element.clientWidth,
 			scrollWidth: element.scrollWidth,
 			overflowX: getComputedStyle(element).overflowX,
+			overflowY: getComputedStyle(element).overflowY,
 			firstChildClassName: element.firstElementChild?.className,
 		}));
 		const wrapperParentClass = await tableWrapper.evaluate((element) => element.parentElement?.className);
@@ -171,6 +172,7 @@ test.describe("Beautiful Table browser layout", () => {
 		const tableWidth = await table.evaluate((element) => Math.round(element.getBoundingClientRect().width));
 
 		expect(metrics.overflowX).toBe("auto");
+		expect(metrics.overflowY).toBe("hidden");
 		expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
 		expect(metrics.firstChildClassName).toBe("table-wrapper");
 		expect(wrapperParentClass).toContain("beautiful-table-scroll-container");
@@ -558,5 +560,90 @@ test.describe("Beautiful Table browser layout", () => {
 		expect(resetMetrics.firstWidths[1]).toBeGreaterThan(resetMetrics.firstWidths[0] ?? 0);
 		expect(resetMetrics.firstWidths[1]).toBeGreaterThan(resetMetrics.firstWidths[2] ?? 0);
 		expect(resetMetrics.imageWidth).toBeLessThanOrEqual(resetMetrics.headerCellWidths[1] ?? 0);
+	});
+
+	test("keeps mobile sidebar settings visually separated from the background", async ({page}) => {
+		await page.setViewportSize({width: 834, height: 1194});
+		await page.setContent(buildDocument(`
+			<style>
+				:root {
+					--background-primary: #ffffff;
+					--background-secondary: #ffffff;
+					--background-modifier-border: #e5e7eb;
+					--text-normal: #1f2329;
+					--text-muted: #6b7280;
+					--interactive-accent: #3370ff;
+				}
+				body { margin: 0; background: var(--background-primary); }
+				.setting-item {
+					display: flex;
+					align-items: center;
+					justify-content: space-between;
+					gap: 12px;
+				}
+				.setting-item-info { flex: 1 1 auto; min-width: 0; }
+				.setting-item-control { display: flex; align-items: center; gap: 8px; }
+				.setting-item-name { color: var(--text-normal); font-size: 15px; }
+				.setting-item-description { color: var(--text-muted); font-size: 13px; }
+			</style>
+			<div class="beautiful-table-sidebar">
+				<div class="beautiful-table-sidebar-header">
+					<h3>Table Style</h3>
+					<p class="beautiful-table-sidebar-meta">Beautiful Table Demo.md · Table 1</p>
+				</div>
+				<div class="setting-item beautiful-table-sidebar-table-style-toggle">
+					<div class="setting-item-info">
+						<div class="setting-item-name">Use first row as header</div>
+						<div class="setting-item-description">When disabled, the first row uses normal cells.</div>
+					</div>
+					<div class="setting-item-control"><input type="checkbox" checked></div>
+				</div>
+				<div class="setting-item beautiful-table-sidebar-table-style-toggle">
+					<div class="setting-item-info">
+						<div class="setting-item-name">Use first column as header</div>
+						<div class="setting-item-description">When enabled, the first column uses header styling.</div>
+					</div>
+					<div class="setting-item-control"><input type="checkbox"></div>
+				</div>
+			</div>
+		`));
+
+		const metrics = await page.locator(".beautiful-table-sidebar .setting-item").evaluateAll((items) =>
+			items.map((item) => {
+				const style = getComputedStyle(item as HTMLElement);
+				return {
+					backgroundColor: style.backgroundColor,
+					borderTopWidth: style.borderTopWidth,
+					borderTopStyle: style.borderTopStyle,
+					borderRadius: style.borderRadius,
+					boxShadow: style.boxShadow,
+					paddingLeft: style.paddingLeft,
+				};
+			}),
+		);
+
+		expect(metrics).toEqual([
+			expect.objectContaining({
+				backgroundColor: expect.any(String),
+				borderTopWidth: "1px",
+				borderTopStyle: "solid",
+				borderRadius: "10px",
+				paddingLeft: "14px",
+			}),
+			expect.objectContaining({
+				backgroundColor: expect.any(String),
+				borderTopWidth: "1px",
+				borderTopStyle: "solid",
+				borderRadius: "10px",
+				paddingLeft: "14px",
+			}),
+		]);
+		expect(
+			metrics.every(
+				(metric) =>
+					metric.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+					metric.boxShadow !== "none",
+			),
+		).toBe(true);
 	});
 });
